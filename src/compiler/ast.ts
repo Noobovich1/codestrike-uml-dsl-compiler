@@ -8,6 +8,7 @@ export interface CompilerError {
 export interface SymbolEntry {
   name: string;
   kind: string;
+  scope: string;
   line: number;
 }
 
@@ -15,6 +16,7 @@ export interface CompilationResult {
   success: boolean;
   diagramType: string;
   mermaidCode: string;
+  parseTree: string;
   errors: CompilerError[];
   symbolTable: SymbolEntry[];
 }
