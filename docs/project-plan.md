@@ -48,7 +48,7 @@ Merge one green baseline commit on `main` (passing `npm run build` and `npm test
    - Change `"lint"` from `"eslint ."` to `"oxlint"`.
    - Add `"test"` script (`vitest run` or Node 24 `node --experimental-strip-types --test`) so LP inference, semantic rules, and layout engines can be unit-tested on CLI without waiting for UI integration.
    - Respect `tsconfig.app.json` (`"erasableSyntaxOnly": true`, `"verbatimModuleSyntax": true`): avoid TS `enum` and `constructor(private x: T)`, and use `import type` for type-only imports.
-2. **Lock Immutable Compiler, IR, Scene Graph & Example Contracts (`src/compiler/ast.ts`, `src/renderer/sceneTypes.ts`, `src/examples/types.ts`)**
+2. **Lock Immutable Compiler, IR, Scene Graph & Example Contracts (`src/compiler/core/ast.ts`, `src/renderer/sceneTypes.ts`, `src/examples/types.ts`)**
    - **`CompilerDiagnostic`:** `readonly type: 'LEXICAL' | 'SYNTAX' | 'SEMANTIC'`, `readonly severity: 'error' | 'warning'`, `readonly line: number`, `readonly column: number`, `readonly endColumn?: number`, `readonly message: string`.
    - **`SymbolEntry`:** `readonly name: string`, `readonly kind: string`, `readonly scope: string`, `readonly line: number`, `readonly column: number`, `readonly metadata?: Readonly<Record<string, unknown>>`.
    - **`LogicFact`:** `readonly predicate: string`, `readonly args: readonly string[]`, `readonly line?: number`, `readonly column?: number`.
@@ -57,8 +57,8 @@ Merge one green baseline commit on `main` (passing `npm run build` and `npm test
    - **`CompilationResult`:** `readonly success: boolean` (`diagnostics.every(d => d.severity !== 'error')`), `readonly diagramType`, `readonly diagramIR?`, `readonly sceneGraph?`, `readonly parseTreeRoot?`, `readonly diagnostics`, `readonly symbolTable`, `readonly logicFacts`.
    - **Pure Handler & Validator Contracts:** Define `HandlerOutput` (`nodes`, `edges`, `groups`, `sequenceItems`, `symbols`, `diagnostics`, `facts`), `HandlerContext` (including shared pure helpers for `transition` and `note`), and `ValidatorFn`.
    - **Stubs for Cross-Branch Imports:** Commit typed interfaces/minimal stubs for `src/compiler/fp/combinators.ts` and `src/compiler/logic/logicEngine.ts`, plus `src/examples/types.ts` (`ExampleCase`), and update `compiler.ts`/`App.tsx` minimally so `main` stays green.
-3. **Lock Baseline Human-Friendly `.g4` Modules & `src/generated/` (Milestone 0.5 — Led by Anh The)**
-   - Generate and commit the initial 8 modular `.g4` grammars and `src/generated/` onto `main` before Anh Dinh and Anh Gia implement handlers so all ANTLR context types (`WhenBranchContext`, `AndBranchContext`, `NoteStatementContext`, etc.) exist on every branch from Day 1.
+3. **Lock Baseline Human-Friendly `.g4` Modules & `src/generated/` (Milestone 0.5 — Led by Anh Thế)**
+   - Generate and commit the initial 8 modular `.g4` grammars and `src/generated/` onto `main` before Anh Đình and Anh Gia implement handlers so all ANTLR context types (`WhenBranchContext`, `AndBranchContext`, `NoteStatementContext`, etc.) exist on every branch from Day 1.
 
 ---
 
@@ -66,13 +66,13 @@ Merge one green baseline commit on `main` (passing `npm run build` and `npm test
 
 | Member | Branch | Compiler, Grammar & Paradigm Ownership | Layout / Renderer / UI / Tests |
 | :--- | :--- | :--- | :--- |
-| **Anh The** | `feature/grammar-graph-layout` | • 8 Modular Human-Friendly `.g4` Grammars + `src/generated/`<br>• **Pure FP Handlers:** `stateHandler.ts`, `flowchartHandler.ts`<br>• **FP + LP Validator (`graphValidator.ts`):** Rules 4 & 5 + post-pass endpoint checks | • **Custom Graph Layout Engine (`graphLayout.ts`)** for State, Flowchart, Class & ER<br>• Formal EBNF & Token Table<br>• `stateFlowExamples.ts` + CLI unit tests |
-| **Anh Dinh** | `feature/compiler-lp-oop-er` | • **Cycle-Safe LP Core (`logicEngine.ts`):** Unification, Backtracking & **Tabling**<br>• **FP Pipeline (`compiler.ts`, `combinators.ts`):** `pipe`/`compose`/`curry`, `SymbolTable.ts`, `SyntaxErrorListener.ts`<br>• **Pure Class & ER Handlers + Rules 1, 2, 3** | • Shared `transition`/`note` domain helpers<br>• Final pipeline wiring (`DSL -> IR -> SceneGraph`)<br>• `classErExamples.ts` + CLI unit tests |
+| **Anh Thế** | `feature/grammar-graph-layout` | • 8 Modular Human-Friendly `.g4` Grammars + `src/generated/`<br>• **Pure FP Handlers:** `stateHandler.ts`, `flowchartHandler.ts`<br>• **FP + LP Validator (`graphValidator.ts`):** Rules 4 & 5 + post-pass endpoint checks | • **Custom Graph Layout Engine (`graphLayout.ts`)** for State, Flowchart, Class & ER<br>• Formal EBNF & Token Table<br>• `stateFlowExamples.ts` + CLI unit tests |
+| **Anh Đình** | `feature/compiler-lp-oop-er` | • **Cycle-Safe LP Core (`logicEngine.ts`):** Unification, Backtracking & **Tabling**<br>• **FP Pipeline (`compiler.ts`, `combinators.ts`):** `pipe`/`compose`/`curry`, `SymbolTable.ts`, `SyntaxErrorListener.ts`<br>• **Pure Class & ER Handlers + Rules 1, 2, 3** | • Shared `transition`/`note` domain helpers<br>• Final pipeline wiring (`DSL -> IR -> SceneGraph`)<br>• `classErExamples.ts` + CLI unit tests |
 | **Anh Gia** | `feature/sequence-renderer-ide` | • **Pure FP Sequence Handler (`sequenceHandler.ts`)** (`par`/`and`, `alt`/`else`, roles)<br>• **Branch-Aware FP Rule 6 (`sequenceValidator.ts`)**<br>• **Recursive FP `ParseTreeBuilder.ts`** | • **Sequence Timeline Layout (`sequenceLayout.ts`)**<br>• **Native SVG Renderer (`SvgDiagramCanvas.tsx` + `shapes/`)** (Zoom/Pan, Click-to-Code, SVG/PNG Export)<br>• Modular IDE (`src/components/`, Monaco DSL, KB Inspector) + `sequenceExamples.ts` |
 
 ---
 
-## 1. Anh The — Human-Friendly Grammar, Graph Handlers, Reachability Logic & Graph Layout
+## 1. Anh Thế — Human-Friendly Grammar, Graph Handlers, Reachability Logic & Graph Layout
 - **Git Branch:** `feature/grammar-graph-layout`
 - **Assigned Paths:**
   - `src/grammar/` & `src/generated/`
@@ -118,14 +118,14 @@ Merge one green baseline commit on `main` (passing `npm run build` and `npm test
 
 ---
 
-## 2. Anh Dinh — Cycle-Safe LP Engine, FP Pipeline Core, Class & ER Lead
+## 2. Anh Đình — Cycle-Safe LP Engine, FP Pipeline Core, Class & ER Lead
 - **Git Branch:** `feature/compiler-lp-oop-er`
 - **Assigned Paths:**
   - `src/compiler/fp/combinators.ts`
   - `src/compiler/logic/logicEngine.ts`
-  - `src/compiler/SymbolTable.ts`
-  - `src/compiler/SyntaxErrorListener.ts`
-  - `src/compiler/compiler.ts`
+  - `src/compiler/core/SymbolTable.ts`
+  - `src/compiler/core/SyntaxErrorListener.ts`
+  - `src/compiler/core/compiler.ts`
   - `src/compiler/handlers/classHandler.ts`
   - `src/compiler/handlers/erHandler.ts`
   - `src/compiler/validators/oopErValidator.ts`
@@ -162,7 +162,7 @@ Merge one green baseline commit on `main` (passing `npm run build` and `npm test
 - **Assigned Paths:**
   - `src/compiler/handlers/sequenceHandler.ts`
   - `src/compiler/validators/sequenceValidator.ts`
-  - `src/compiler/ParseTreeBuilder.ts`
+  - `src/compiler/core/ParseTreeBuilder.ts`
   - `src/renderer/layout/sequenceLayout.ts`
   - `src/renderer/shapes/` & `src/renderer/SvgDiagramCanvas.tsx`
   - `src/examples/sequenceExamples.ts` & `src/examples/index.ts`

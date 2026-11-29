@@ -1,14 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
-import mermaid from 'mermaid';
-import { compileDSL } from './compiler/compiler';
-import type { CompilationResult } from './compiler/ast';
-
-mermaid.initialize({
-  startOnLoad: false,
-  theme: 'default',
-  securityLevel: 'loose',
-});
+import { compileDSL } from './compiler/core/compiler';
+import type { CompilationResult } from './compiler/core/ast';
 
 const EXAMPLES: Record<string, string> = {
   state: `// 1. STATE MACHINE (with Guards, Actions & Composite States)
@@ -135,45 +128,32 @@ diagram sequence "PaymentGateway" {
 export default function App() {
   const [activePreset, setActivePreset] = useState<string>('state');
   const [code, setCode] = useState<string>(EXAMPLES.state);
-  const [result, setResult] = useState<CompilationResult>(() => compileDSL(EXAMPLES.state));
-  const [svgContent, setSvgContent] = useState<string>('');
   const [rightTab, setRightTab] = useState<'diagram' | 'parsetree' | 'ir'>('diagram');
+
+  const result: CompilationResult = useMemo(() => compileDSL(code), [code]);
 
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
 
   useEffect(() => {
-    const compiled = compileDSL(code);
-    setResult(compiled);
-
     if (editorRef.current && monacoRef.current) {
       const model = editorRef.current.getModel();
       if (model) {
-        const markers = compiled.errors.map((err) => ({
+        const markers = result.diagnostics.map((err) => ({
           startLineNumber: err.line,
           startColumn: err.column,
           endLineNumber: err.line,
-          endColumn: err.column + 10,
+          endColumn: err.endColumn ?? err.column + 10,
           message: `[${err.type}] ${err.message}`,
-          severity: monacoRef.current!.MarkerSeverity.Error,
+          severity:
+            err.severity === 'warning'
+              ? monacoRef.current!.MarkerSeverity.Warning
+              : monacoRef.current!.MarkerSeverity.Error,
         }));
         monacoRef.current.editor.setModelMarkers(model, 'dsl-compiler', markers);
       }
     }
-
-    if (compiled.success && compiled.mermaidCode) {
-      const renderDiagram = async () => {
-        try {
-          const id = 'mermaid-svg-' + Date.now();
-          const { svg } = await mermaid.render(id, compiled.mermaidCode);
-          setSvgContent(svg);
-        } catch (e) {
-          console.error('Mermaid render error:', e);
-        }
-      };
-      renderDiagram();
-    }
-  }, [code]);
+  }, [result]);
 
   const handleEditorDidMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
@@ -185,15 +165,7 @@ export default function App() {
     setCode(EXAMPLES[key]);
   };
 
-  const downloadSVG = () => {
-    if (!svgContent) return;
-    const blob = new Blob([svgContent], { type: 'image/svg+xml' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${result.diagramType}-diagram.svg`;
-    a.click();
-  };
+  const errorCount = result.diagnostics.filter((d) => d.severity === 'error').length;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', fontFamily: 'Inter, system-ui, sans-serif', background: '#0f172a', color: '#f8fafc' }}>
@@ -227,14 +199,8 @@ export default function App() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <button
-            onClick={downloadSVG}
-            style={{ padding: '6px 12px', fontSize: '12px', borderRadius: '6px', border: '1px solid #475569', background: '#334155', color: '#f8fafc', cursor: 'pointer' }}
-          >
-            Export SVG
-          </button>
           <div style={{ fontSize: '13px', fontWeight: 600, padding: '5px 12px', borderRadius: '999px', background: result.success ? '#065f46' : '#7f1d1d' }}>
-            {result.success ? '✓ Compiled Cleanly' : `✗ ${result.errors.length} Error(s)`}
+            {result.success ? '✓ Compiled Cleanly' : `✗ ${errorCount} Error(s)`}
           </div>
         </div>
       </header>
@@ -259,14 +225,22 @@ export default function App() {
           <div style={{ height: '210px', background: '#1e293b', borderTop: '1px solid #334155', display: 'flex' }}>
             <div style={{ flex: 1, padding: '12px', overflowY: 'auto', borderRight: '1px solid #334155' }}>
               <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: '#94a3b8', marginBottom: '8px' }}>
-                Compiler Diagnostics ({result.errors.length})
+                Compiler Diagnostics ({result.diagnostics.length})
               </div>
-              {result.errors.length === 0 ? (
+              {result.diagnostics.length === 0 ? (
                 <div style={{ color: '#4ade80', fontSize: '13px' }}>✓ Lexical, Syntax, and Semantic checks passed.</div>
               ) : (
-                result.errors.map((err, i) => (
-                  <div key={i} style={{ color: '#f87171', fontSize: '12.5px', marginBottom: '6px', fontFamily: 'monospace' }}>
-                    [{err.type}] Ln {err.line}, Col {err.column}: {err.message}
+                result.diagnostics.map((err, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      color: err.severity === 'warning' ? '#fbbf24' : '#f87171',
+                      fontSize: '12.5px',
+                      marginBottom: '6px',
+                      fontFamily: 'monospace',
+                    }}
+                  >
+                    [{err.type}:{err.severity.toUpperCase()}] Ln {err.line}, Col {err.column}: {err.message}
                   </div>
                 ))
               )}
@@ -293,7 +267,7 @@ export default function App() {
             {([
               ['diagram', 'Rendered Diagram (SVG)'],
               ['parsetree', 'ANTLR Parse Tree (AST)'],
-              ['ir', 'Target Code (Mermaid IR)'],
+              ['ir', 'Diagram IR (JSON)'],
             ] as const).map(([key, label]) => (
               <button
                 key={key}
@@ -317,8 +291,10 @@ export default function App() {
           {/* Tab Content */}
           <div style={{ flex: 1, overflow: 'auto', padding: '20px', display: 'flex', alignItems: rightTab === 'diagram' ? 'center' : 'flex-start', justifyContent: rightTab === 'diagram' ? 'center' : 'flex-start' }}>
             {rightTab === 'diagram' && (
-              svgContent ? (
-                <div dangerouslySetInnerHTML={{ __html: svgContent }} />
+              result.success ? (
+                <div style={{ color: '#475569', textAlign: 'center', fontSize: '13.5px' }}>
+                  Native SVG Renderer will be wired in feature branches. Inspect <strong>Diagram IR (JSON)</strong> tab for compiler output.
+                </div>
               ) : (
                 <div style={{ color: '#64748b' }}>Fix compiler errors to render diagram</div>
               )
@@ -326,13 +302,13 @@ export default function App() {
 
             {rightTab === 'parsetree' && (
               <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'monospace', fontSize: '12.5px', color: '#0f172a', background: '#f1f5f9', padding: '16px', borderRadius: '8px', width: '100%' }}>
-                {result.parseTree}
+                {result.parseTreeRoot?.text ?? JSON.stringify(result.parseTreeRoot, null, 2)}
               </pre>
             )}
 
             {rightTab === 'ir' && (
               <pre style={{ margin: 0, fontFamily: 'monospace', fontSize: '13px', color: '#0f172a', background: '#f1f5f9', padding: '16px', borderRadius: '8px', width: '100%' }}>
-                {result.mermaidCode}
+                {JSON.stringify(result.diagramIR, null, 2)}
               </pre>
             )}
           </div>

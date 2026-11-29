@@ -1,5 +1,5 @@
 import { CharStream, CommonTokenStream, BaseErrorListener, type RecognitionException, type Token, type ATNSimulator } from 'antlr4ng';
-import { DiagramDSLLexer } from '../generated/DiagramDSLLexer';
+import { DiagramDSLLexer } from '../../generated/DiagramDSLLexer';
 import {
   DiagramDSLParser,
   type ProgramContext,
@@ -26,15 +26,21 @@ import {
   type AltBlockContext,
   type CommonTransitionContext,
   type NoteStatementContext,
-} from '../generated/DiagramDSLParser';
-import { DiagramDSLVisitor } from '../generated/DiagramDSLVisitor';
-import type { CompilationResult, CompilerError, SymbolEntry } from './ast';
+} from '../../generated/DiagramDSLParser';
+import { DiagramDSLVisitor } from '../../generated/DiagramDSLVisitor';
+import type {
+  CompilationResult,
+  CompilerDiagnostic,
+  DiagramDirection,
+  DiagramKind,
+  SymbolEntry,
+} from './ast';
 
 // =========================================================
 // 1. SYNTAX ERROR LISTENER (Lexing & Parsing Errors)
 // =========================================================
 class SyntaxErrorListener extends BaseErrorListener {
-  public errors: CompilerError[] = [];
+  public errors: CompilerDiagnostic[] = [];
 
   public override syntaxError<S extends Token, _T extends ATNSimulator>(
     _recognizer: unknown,
@@ -49,6 +55,7 @@ class SyntaxErrorListener extends BaseErrorListener {
       column: charPositionInLine + 1,
       message: msg,
       type: 'SYNTAX',
+      severity: 'error',
     });
   }
 }
@@ -58,11 +65,12 @@ class SyntaxErrorListener extends BaseErrorListener {
 // =========================================================
 class SemanticCompilerVisitor extends DiagramDSLVisitor<void> {
   public symbolTable = new Map<string, SymbolEntry>();
-  public errors: CompilerError[] = [];
+  public errors: CompilerDiagnostic[] = [];
   public mermaidLines: string[] = [];
-  public diagramType = 'state';
+  public diagramType: DiagramKind = 'state';
+  public title = '';
+  public direction: DiagramDirection = 'TB';
   private currentScope = 'global';
-  private direction = 'TB';
   private inheritanceGraph = new Map<string, string>(); // child -> parent
 
   private cleanStr(raw?: string | null): string {
@@ -77,10 +85,11 @@ class SemanticCompilerVisitor extends DiagramDSLVisitor<void> {
         column,
         message: `Duplicate declaration: '${name}' (${kind}) is already defined in scope '${this.currentScope}'.`,
         type: 'SEMANTIC',
+        severity: 'error',
       });
       return false;
     }
-    this.symbolTable.set(name, { name, kind, scope: this.currentScope, line });
+    this.symbolTable.set(name, { name, kind, scope: this.currentScope, line, column });
     return true;
   }
 
@@ -91,6 +100,7 @@ class SemanticCompilerVisitor extends DiagramDSLVisitor<void> {
         column: 1,
         message: `Domain Error: '${constructName}' cannot be used inside a '${this.diagramType}' diagram.`,
         type: 'SEMANTIC',
+        severity: 'error',
       });
       return false;
     }
@@ -99,7 +109,11 @@ class SemanticCompilerVisitor extends DiagramDSLVisitor<void> {
 
   // --- Root Program ---
   public override visitProgram = (ctx: ProgramContext): void => {
-    this.diagramType = ctx.diagramType().getText();
+    const rawType = ctx.diagramType().getText();
+    this.diagramType = (
+      ['state', 'flowchart', 'class', 'er', 'sequence'].includes(rawType) ? rawType : 'state'
+    ) as DiagramKind;
+    this.title = this.cleanStr(ctx._title?.text);
 
     // Initialize Mermaid header based on diagram type
     switch (this.diagramType) {
@@ -128,7 +142,10 @@ class SemanticCompilerVisitor extends DiagramDSLVisitor<void> {
   public override visitDirective = (ctx: DirectiveContext): void => {
     const text = ctx.getText();
     if (ctx._dir) {
-      this.direction = ctx._dir.text!;
+      const rawDir = ctx._dir.text!;
+      if (rawDir === 'TB' || rawDir === 'BT' || rawDir === 'LR' || rawDir === 'RL') {
+        this.direction = rawDir;
+      }
       if (this.diagramType === 'flowchart') {
         this.mermaidLines[0] = `flowchart ${this.direction}`;
       } else if (this.diagramType === 'state' || this.diagramType === 'class') {
@@ -256,6 +273,7 @@ class SemanticCompilerVisitor extends DiagramDSLVisitor<void> {
           column: 1,
           message: `Undeclared node '${ref}' in branch statement.`,
           type: 'SEMANTIC',
+          severity: 'error',
         });
       }
     }
@@ -377,6 +395,7 @@ class SemanticCompilerVisitor extends DiagramDSLVisitor<void> {
           column: 1,
           message: `Undeclared class or interface '${cls}' in relationship.`,
           type: 'SEMANTIC',
+          severity: 'error',
         });
       }
     }
@@ -414,6 +433,7 @@ class SemanticCompilerVisitor extends DiagramDSLVisitor<void> {
         column: 1,
         message: `Entity '${name}' is missing a Primary Key attribute ('[pk]').`,
         type: 'SEMANTIC',
+        severity: 'error',
       });
     }
 
@@ -436,6 +456,7 @@ class SemanticCompilerVisitor extends DiagramDSLVisitor<void> {
           column: 1,
           message: `Undeclared entity '${ent}' in ER relationship.`,
           type: 'SEMANTIC',
+          severity: 'error',
         });
       }
     }
@@ -517,6 +538,7 @@ class SemanticCompilerVisitor extends DiagramDSLVisitor<void> {
           column: 1,
           message: `Undeclared identifier '${endpoint}' in transition.`,
           type: 'SEMANTIC',
+          severity: 'error',
         });
       }
     }
@@ -550,6 +572,7 @@ class SemanticCompilerVisitor extends DiagramDSLVisitor<void> {
           column: 1,
           message: `Class '${child}' extends undeclared class '${parent}'.`,
           type: 'SEMANTIC',
+          severity: 'error',
         });
       }
       // Detect cycle (A -> B -> A)
@@ -562,6 +585,7 @@ class SemanticCompilerVisitor extends DiagramDSLVisitor<void> {
             column: 1,
             message: `Circular inheritance detected involving class '${child}'.`,
             type: 'SEMANTIC',
+          severity: 'error',
           });
           break;
         }
@@ -596,14 +620,28 @@ export function compileDSL(sourceCode: string): CompilationResult {
     visitor.visit(tree);
   }
 
-  const allErrors = [...errorListener.errors, ...visitor.errors];
+  const allDiagnostics = [...errorListener.errors, ...visitor.errors];
 
   return {
-    success: allErrors.length === 0,
+    success: allDiagnostics.every((d) => d.severity !== 'error'),
     diagramType: visitor.diagramType,
-    mermaidCode: visitor.mermaidLines.join('\n'),
-    parseTree: parseTreeString,
-    errors: allErrors,
+    diagramIR: {
+      diagramType: visitor.diagramType,
+      title: visitor.title,
+      direction: visitor.direction,
+      theme: 'default',
+      nodes: [],
+      edges: [],
+      groups: [],
+    },
+    parseTreeRoot: {
+      name: 'program',
+      kind: 'rule',
+      text: parseTreeString,
+      children: [],
+    },
+    diagnostics: allDiagnostics,
     symbolTable: Array.from(visitor.symbolTable.values()),
+    logicFacts: [],
   };
 }

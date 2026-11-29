@@ -7,14 +7,14 @@
     "antlr": "antlr4ng -Dlanguage=TypeScript -visitor -no-listener -o src/generated src/grammar/DiagramDSL.g4",
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "eslint .",
+    "lint": "oxlint",
+    "test": "vitest run --passWithNoTests",
     "preview": "vite preview"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
     "antlr4ng": "^3.0.16",
     "lucide-react": "^1.80.0",
-    "mermaid": "^12.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -26,6 +26,7 @@
     "antlr4ng-cli": "^2.0.0",
     "oxlint": "^1.90.0",
     "typescript": "~7.0.2",
-    "vite": "^8.3.6"
+    "vite": "^8.3.6",
+    "vitest": "^5.1.2"
   }
 }
