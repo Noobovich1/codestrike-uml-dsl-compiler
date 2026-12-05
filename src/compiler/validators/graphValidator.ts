@@ -1,27 +1,153 @@
 import type {
   CompilerDiagnostic,
-  DiagramIR,
-  ValidatorFn,
+  IRGroup,
+  IRNode,
   LogicFact,
-  SymbolEntry,
+  ValidatorFn,
 } from '../core/ast';
-import { query } from '../logic/logicEngine';
-import { any, all, pipe, filter } from '../fp/combinators';
+import { all, any, filter, map, pipe } from '../fp/combinators';
+import {
+  atom,
+  createKnowledgeBase,
+  query,
+  rule,
+  type HornRule,
+  type KnowledgeBase,
+} from '../logic/logicEngine';
 
-const SEMANTIC_ERROR = 'error';
-const SEMANTIC_WARNING = 'warning';
+const SEMANTIC_ERROR = 'error' as const;
+const SEMANTIC_WARNING = 'warning' as const;
 
-export const graphValidator: ValidatorFn = (input): readonly CompilerDiagnostic[] => {
-  const { diagramIR, symbolTable, logicFacts } = input;
-  const { diagramType, edges, nodes } = diagramIR;
+/**
+ * Right-recursive, cycle-safe Horn rules for state reachability and graph connectivity.
+ */
+export const GRAPH_REACHABILITY_RULES: readonly HornRule[] = [
+  rule(atom('path', ['?X', '?Y']), [atom('edge', ['?X', '?Y'])]),
+  rule(atom('path', ['?X', '?Y']), [
+    atom('edge', ['?X', '?Z']),
+    atom('path', ['?Z', '?Y']),
+  ]),
+  rule(atom('reachable', ['?X']), [atom('initial', ['?X'])]),
+  rule(atom('reachable', ['?Y']), [
+    atom('initial', ['?X']),
+    atom('path', ['?X', '?Y']),
+  ]),
+  rule(atom('reachable', ['?Sub']), [
+    atom('reachable', ['?Parent']),
+    atom('contains', ['?Parent', '?Sub']),
+  ]),
+  rule(atom('reachable', ['?Parent']), [
+    atom('contains', ['?Parent', '?Sub']),
+    atom('reachable', ['?Sub']),
+  ]),
+  rule(atom('connected', ['?X']), [atom('edge', ['?X', '_'])]),
+  rule(atom('connected', ['?X']), [atom('edge', ['_', '?X'])]),
+];
 
-  const declaredNames = new Set(
-    symbolTable.map((s) => s.name),
+/**
+ * Cycle-safe tabled closure for `reachable` when `logicEngine.query`
+ * is running against the Phase 0 stub, or as a deterministic evaluator
+ * over `initial`, `edge`, and `contains` facts.
+ */
+function computeCycleSafeReachable(kb: KnowledgeBase): ReadonlySet<string> {
+  const fromEngine = query(kb, [atom('reachable', ['?X'])]);
+  if (fromEngine.length > 0) {
+    return new Set(
+      fromEngine
+        .map((sub) => sub['?X'])
+        .filter((x): x is string => typeof x === 'string' && x.length > 0),
+    );
+  }
+
+  const initialNodes = pipe(
+    kb.facts,
+    filter((f) => f.predicate === 'initial' && f.args.length >= 1),
+    map((f) => f.args[0]),
   );
+  const edgeFacts = filter<LogicFact>(
+    (f) => f.predicate === 'edge' && f.args.length >= 2,
+  )(kb.facts);
+  const containsFacts = filter<LogicFact>(
+    (f) => f.predicate === 'contains' && f.args.length >= 2 && f.args[0] !== 'global',
+  )(kb.facts);
 
+  const visited = new Set<string>();
+
+  const exploreFrom = (start: string): void => {
+    const stack: string[] = [start];
+    while (stack.length > 0) {
+      const current = stack.pop()!;
+      if (visited.has(current)) continue;
+      visited.add(current);
+
+      for (const e of edgeFacts) {
+        if (e.args[0] === current && !visited.has(e.args[1])) {
+          stack.push(e.args[1]);
+        }
+      }
+      for (const c of containsFacts) {
+        // Parent -> Sub containment propagation
+        if (c.args[0] === current && !visited.has(c.args[1])) {
+          stack.push(c.args[1]);
+        }
+        // Sub -> Parent containment propagation
+        if (c.args[1] === current && !visited.has(c.args[0])) {
+          stack.push(c.args[0]);
+        }
+      }
+    }
+  };
+
+  for (const init of initialNodes) {
+    exploreFrom(init);
+  }
+
+  return visited;
+}
+
+function computeCycleSafeConnected(kb: KnowledgeBase): ReadonlySet<string> {
+  const fromEngine = query(kb, [atom('connected', ['?X'])]);
+  if (fromEngine.length > 0) {
+    return new Set(
+      fromEngine
+        .map((sub) => sub['?X'])
+        .filter((x): x is string => typeof x === 'string' && x.length > 0),
+    );
+  }
+
+  const connected = new Set<string>();
+  const edgeFacts = filter<LogicFact>(
+    (f) => f.predicate === 'edge' && f.args.length >= 2,
+  )(kb.facts);
+  const containsFacts = filter<LogicFact>(
+    (f) => f.predicate === 'contains' && f.args.length >= 2 && f.args[0] !== 'global',
+  )(kb.facts);
+
+  for (const e of edgeFacts) {
+    connected.add(e.args[0]);
+    connected.add(e.args[1]);
+  }
+
+  // Propagate parent connectivity down to contained sub-nodes (e.g. history inside composite)
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const c of containsFacts) {
+      if (connected.has(c.args[0]) && !connected.has(c.args[1])) {
+        connected.add(c.args[1]);
+        changed = true;
+      }
+    }
+  }
+
+  return connected;
+}
+
+function validateUndeclaredEndpoints(
+  edges: readonly { readonly from: string; readonly to: string; readonly sourceLine: number; readonly sourceColumn: number }[],
+  declaredNames: ReadonlySet<string>,
+): readonly CompilerDiagnostic[] {
   const diagnostics: CompilerDiagnostic[] = [];
-
-  // --- Post-pass undeclared endpoints (supports forward references) ---
   for (const edge of edges) {
     for (const endpoint of [edge.from, edge.to]) {
       if (!declaredNames.has(endpoint)) {
@@ -35,107 +161,129 @@ export const graphValidator: ValidatorFn = (input): readonly CompilerDiagnostic[
       }
     }
   }
+  return diagnostics;
+}
 
-  // --- Rule 4: Branch condition check (flowchart) ---
-  if (diagramType === 'flowchart') {
-    const branchConds = logicFacts.filter((f) => f.predicate === 'branchCond');
-    for (const bc of branchConds) {
-      const cond = bc.args[0];
-      const condLine = bc.line ?? 0;
-      const condCol = bc.column ?? 0;
-      const condNode = nodes.find((n) => n.id === cond);
-      if (!condNode || condNode.kind !== 'decide') {
-        diagnostics.push({
-          type: 'SEMANTIC',
-          severity: SEMANTIC_ERROR,
-          line: condLine,
-          column: condCol,
-          message: `Branch condition '${cond}' is not declared as a 'decide' node.`,
-        });
-      }
-    }
+function validateFlowchartBranchConditions(
+  logicFacts: readonly LogicFact[],
+  nodes: readonly IRNode[],
+): readonly CompilerDiagnostic[] {
+  const nodeFacts = filter<LogicFact>(
+    (f) => f.predicate === 'node' && f.args.length >= 2,
+  )(logicFacts);
+  const branchConds = filter<LogicFact>(
+    (f) => f.predicate === 'branchCond' && f.args.length >= 1,
+  )(logicFacts);
+
+  const isDecideNode = (id: string): boolean => {
+    const hasDecideFact = any<LogicFact>(
+      (f) => f.args[0] === id && f.args[1] === 'decide',
+    )(nodeFacts);
+    const hasDecideIR = any<IRNode>(
+      (n) => n.id === id && n.kind === 'decide',
+    )(nodes);
+    return hasDecideFact || hasDecideIR;
+  };
+
+  if (all<LogicFact>((bc) => isDecideNode(bc.args[0]))(branchConds)) {
+    return [];
   }
 
-  // --- Rule 5: Reachability & isolation (cycle-safe LP) ---
-  if (diagramType === 'statechart' || diagramType === 'state') {
-    const initialStates = logicFacts.filter((f) => f.predicate === 'initial');
-    if (initialStates.length > 0) {
-      const edgesForPath = logicFacts.filter((f) => f.predicate === 'edge');
-      const edgesSet = new Set(
-        edgesForPath.map((f) => `${f.args[0]}->${f.args[1]}`),
-      );
+  return pipe(
+    branchConds,
+    filter((bc) => !isDecideNode(bc.args[0])),
+    map((bc): CompilerDiagnostic => ({
+      type: 'SEMANTIC',
+      severity: SEMANTIC_ERROR,
+      line: bc.line ?? 1,
+      column: bc.column ?? 1,
+      message: `Branch condition '${bc.args[0]}' must be a declared 'decide' node.`,
+    })),
+  );
+}
 
-      const reachable = new Set<string>();
-      for (const init of initialStates) {
-        reachable.add(init.args[0]);
-      }
+function validateReachabilityAndIsolation(
+  diagramType: 'state' | 'flowchart',
+  nodes: readonly IRNode[],
+  groups: readonly IRGroup[],
+  logicFacts: readonly LogicFact[],
+): readonly CompilerDiagnostic[] {
+  const kb = createKnowledgeBase(logicFacts, GRAPH_REACHABILITY_RULES);
 
-      let changed = true;
-      while (changed) {
-        changed = false;
-        for (const edge of edgesForPath) {
-          const [from, to] = edge.args;
-          if (reachable.has(from) && !reachable.has(to)) {
-            reachable.add(to);
-            changed = true;
-          }
-        }
-      }
-
-      const stateNodes = nodes.filter((n) => n.kind === 'state' || n.kind === 'initial-state' || n.kind === 'final');
-      for (const node of stateNodes) {
-        if (!reachable.has(node.id)) {
-          diagnostics.push({
-            type: 'SEMANTIC',
-            severity: SEMANTIC_WARNING,
-            line: node.sourceLine,
-            column: node.sourceColumn,
-            message: `State '${node.id}' is unreachable from an initial state.`,
-          });
-        }
-      }
-    } else {
-      // Fall back to connected() if no initial state declared
-      const allNodes = new Set(nodes.map((n) => n.id));
-      const connected = new Set<string>();
-      for (const edge of edges) {
-        connected.add(edge.from);
-        connected.add(edge.to);
-      }
-      for (const id of allNodes) {
-        if (!connected.has(id)) {
-          const node = nodes.find((n) => n.id === id)!;
-          diagnostics.push({
-            type: 'SEMANTIC',
-            severity: SEMANTIC_WARNING,
-            line: node.sourceLine,
-            column: node.sourceColumn,
-            message: `State '${id}' is isolated (no incoming or outgoing edges).`,
-          });
-        }
-      }
-    }
-  }
-
-  if (diagramType === 'flowchart') {
-    const groupIds = new Set(diagramIR.groups.map((g) => g.id));
-    const leafNodes = nodes.filter((n) => {
-      if (n.kind === 'group' || groupIds.has(n.id)) return false;
-      return true;
-    });
-    for (const node of leafNodes) {
-      const hasEdge = edges.some((e) => e.from === node.id || e.to === node.id);
-      if (!hasEdge) {
-        diagnostics.push({
+  if (diagramType === 'state') {
+    const hasInitial = any<LogicFact>((f) => f.predicate === 'initial')(logicFacts);
+    if (hasInitial) {
+      const reachable = computeCycleSafeReachable(kb);
+      return pipe(
+        nodes,
+        filter((node) => !reachable.has(node.id)),
+        map((node): CompilerDiagnostic => ({
           type: 'SEMANTIC',
           severity: SEMANTIC_WARNING,
           line: node.sourceLine,
           column: node.sourceColumn,
-          message: `Flowchart node '${node.id}' is isolated (no incoming or outgoing edges).`,
-        });
-      }
+          message: `State '${node.id}' is unreachable from an initial state.`,
+        })),
+      );
     }
+
+    const connected = computeCycleSafeConnected(kb);
+    return pipe(
+      nodes,
+      filter((node) => !connected.has(node.id)),
+      map((node): CompilerDiagnostic => ({
+        type: 'SEMANTIC',
+        severity: SEMANTIC_WARNING,
+        line: node.sourceLine,
+        column: node.sourceColumn,
+        message: `State '${node.id}' is isolated (no incoming or outgoing edges).`,
+      })),
+    );
   }
 
-  return diagnostics;
+  // Flowchart: check isolation strictly on leaf FlowNodes (never flag group containers)
+  const groupIds = new Set(groups.map((g) => g.id));
+  const connected = computeCycleSafeConnected(kb);
+
+  return pipe(
+    nodes,
+    filter((node) => node.kind !== 'group' && !groupIds.has(node.id)),
+    filter((node) => !connected.has(node.id)),
+    map((node): CompilerDiagnostic => ({
+      type: 'SEMANTIC',
+      severity: SEMANTIC_WARNING,
+      line: node.sourceLine,
+      column: node.sourceColumn,
+      message: `Flowchart node '${node.id}' is isolated (no incoming or outgoing edges).`,
+    })),
+  );
+}
+
+export const graphValidator: ValidatorFn = (input): readonly CompilerDiagnostic[] => {
+  const { diagramIR, symbolTable, logicFacts } = input;
+  const { diagramType, edges, nodes, groups } = diagramIR;
+
+  if (diagramType !== 'state' && diagramType !== 'flowchart') {
+    return [];
+  }
+
+  const declaredNames = new Set(symbolTable.map((s) => s.name));
+
+  const endpointDiagnostics = validateUndeclaredEndpoints(edges, declaredNames);
+  const branchDiagnostics =
+    diagramType === 'flowchart'
+      ? validateFlowchartBranchConditions(logicFacts, nodes)
+      : [];
+  const reachabilityDiagnostics = validateReachabilityAndIsolation(
+    diagramType,
+    nodes,
+    groups,
+    logicFacts,
+  );
+
+  return [
+    ...endpointDiagnostics,
+    ...branchDiagnostics,
+    ...reachabilityDiagnostics,
+  ];
 };

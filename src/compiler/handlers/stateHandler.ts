@@ -1,23 +1,31 @@
 import type {
-  CompilerDiagnostic,
   HandlerContext,
   HandlerOutput,
   IRGroup,
-  IREdge,
   IRNode,
   IRStateAction,
   LogicFact,
   SymbolEntry,
 } from '../core/ast';
 import { EMPTY_HANDLER_OUTPUT } from '../core/ast';
+import type {
+  CompositeDeclContext,
+  NoteStatementContext,
+  PseudoDeclContext,
+  StateDeclContext,
+  StateInnerContext,
+  StateInnerStatementContext,
+  StateStatementContext,
+} from '../../generated/DiagramDSLParser';
+import { checkDomain, map, pipe, reduce } from '../fp/combinators';
 import { fact } from '../logic/logicEngine';
 
-const STATE_DIAGRAM: 'state' = 'state';
+const STATE_DIAGRAM = 'state' as const;
 
 const mergeHandlerOutputs = (
   outputs: readonly HandlerOutput[],
 ): HandlerOutput =>
-  outputs.reduce(
+  reduce<HandlerOutput, HandlerOutput>(
     (acc, out) => ({
       nodes: [...acc.nodes, ...out.nodes],
       edges: [...acc.edges, ...out.edges],
@@ -27,22 +35,38 @@ const mergeHandlerOutputs = (
       diagnostics: [...acc.diagnostics, ...out.diagnostics],
       facts: [...acc.facts, ...out.facts],
     }),
-    {
-      nodes: [],
-      edges: [],
-      groups: [],
-      sequenceItems: [],
-      symbols: [],
-      diagnostics: [],
-      facts: [],
-    },
-  );
+    EMPTY_HANDLER_OUTPUT,
+  )(outputs);
 
 const cleanStr = (raw?: string | null): string =>
   raw ? raw.replace(/^"|"$/g, '') : '';
 
-const colOf = (ctx: any): number => (ctx.start?.charPositionInLine ?? 0) + 1;
-const lineOf = (ctx: any): number => ctx.start?.line ?? 1;
+const lineOf = (ctx: { readonly start?: { readonly line: number } | null }): number =>
+  ctx.start?.line ?? 1;
+
+const colOf = (ctx: { readonly start?: { readonly column: number } | null }): number =>
+  (ctx.start?.column ?? 0) + 1;
+
+const parseNotePosition = (
+  ctx: NoteStatementContext,
+): 'left of' | 'right of' | 'over' => {
+  const raw = ctx.notePosition().getText();
+  if (raw === 'leftof') return 'left of';
+  if (raw === 'rightof') return 'right of';
+  return 'over';
+};
+
+const emitNote = (
+  noteCtx: NoteStatementContext,
+  handlerCtx: HandlerContext,
+): HandlerOutput =>
+  handlerCtx.handleNote({
+    position: parseNotePosition(noteCtx),
+    targets: noteCtx.ID().map((t) => t.getText()),
+    text: cleanStr(noteCtx.STRING().getText()),
+    line: lineOf(noteCtx),
+    column: colOf(noteCtx),
+  });
 
 const makeSymbol = (
   name: string,
@@ -50,23 +74,15 @@ const makeSymbol = (
   line: number,
   column: number,
   scope: string,
-  metadata?: Record<string, unknown>,
+  metadata?: Readonly<Record<string, unknown>>,
 ): SymbolEntry => ({
   name,
   kind,
   scope,
   line,
   column,
-  ...(metadata ? { metadata } : {}),
+  ...(metadata && Object.keys(metadata).length > 0 ? { metadata } : {}),
 });
-
-const makeFact = (
-  predicate: string,
-  args: readonly string[],
-  line?: number,
-  column?: number,
-): LogicFact =>
-  fact(predicate, args, line, column);
 
 const makeNode = (
   id: string,
@@ -76,55 +92,65 @@ const makeNode = (
   column: number,
   parentId?: string,
   actions?: readonly IRStateAction[],
-  metadata?: Record<string, unknown>,
+  metadata?: Readonly<Record<string, unknown>>,
 ): IRNode => ({
   id,
   label,
   kind,
-  parentId,
-  ...(actions ? { actions } : {}),
-  ...(metadata ? { metadata } : {}),
+  ...(parentId ? { parentId } : {}),
+  ...(actions && actions.length > 0 ? { actions } : {}),
+  ...(metadata && Object.keys(metadata).length > 0 ? { metadata } : {}),
   sourceLine: line,
   sourceColumn: column,
 });
 
 export function handleStateStatement(
-  ctx: any,
+  ctx: StateStatementContext,
   handlerCtx: HandlerContext,
 ): HandlerOutput {
-  return handleStateDecl(ctx.stateStatement(), handlerCtx);
+  if (ctx.stateDecl()) {
+    return handleStateDecl(ctx.stateDecl()!, handlerCtx);
+  }
+  if (ctx.compositeDecl()) {
+    return handleCompositeDecl(ctx.compositeDecl()!, handlerCtx);
+  }
+  if (ctx.pseudoDecl()) {
+    return handlePseudoDecl(ctx.pseudoDecl()!, handlerCtx);
+  }
+  return EMPTY_HANDLER_OUTPUT;
 }
 
 export function handleStateDecl(
-  ctx: any,
+  ctx: StateDeclContext,
   handlerCtx: HandlerContext,
 ): HandlerOutput {
   const line = lineOf(ctx);
   const column = colOf(ctx);
-  const diagnostics = checkDomain(
-    [STATE_DIAGRAM],
+  const diagnostics = checkDomain([STATE_DIAGRAM])(
+    handlerCtx.diagramType,
     'state declaration',
     line,
     column,
-  )(handlerCtx.diagramType);
+  );
 
   const modifier = ctx._modifier?.text;
-  const name = ctx._name!.text!;
+  const name = ctx._name?.text ?? '';
   const alias = cleanStr(ctx._alias?.text);
   const label = alias || name;
 
-  const kind = modifier === 'initial' ? 'initial-state' : 'state';
+  const kind =
+    modifier === 'initial'
+      ? 'initial'
+      : modifier === 'final'
+        ? 'final'
+        : 'state';
 
-  const node = makeNode(
-    name,
-    label,
-    kind,
-    line,
-    column,
-    undefined,
-    [{ kind: 'entry', trigger: 'entry', text: label, sourceLine: line, sourceColumn: column }],
-    {},
-  );
+  const symbolKind =
+    modifier === 'initial'
+      ? 'InitialState'
+      : modifier === 'final'
+        ? 'FinalState'
+        : 'State';
 
   const metadata: Record<string, unknown> = {};
   if (modifier === 'initial') {
@@ -133,39 +159,53 @@ export function handleStateDecl(
     metadata.isFinal = true;
   }
 
-  const symbol: SymbolEntry = makeSymbol(
+  const innerItems: readonly StateInnerContext[] =
+    ctx.stateBlockBody()?.stateInner() ?? [];
+
+  const actions: readonly IRStateAction[] = innerItems
+    .filter((inner) => Boolean(inner._phase && inner._action))
+    .map((inner) => ({
+      trigger: (inner._phase?.text ?? 'do') as IRStateAction['trigger'],
+      text: cleanStr(inner._action?.text),
+    }));
+
+  const bodyOutput = mergeHandlerOutputs(
+    pipe(
+      innerItems,
+      map((inner) => handleStateInner(inner, handlerCtx)),
+    ),
+  );
+
+  const node = makeNode(
     name,
+    label,
     kind,
+    line,
+    column,
+    handlerCtx.parentId,
+    actions,
+    metadata,
+  );
+
+  const symbol = makeSymbol(
+    name,
+    symbolKind,
     line,
     column,
     handlerCtx.currentScope,
     metadata,
   );
 
+  const containerScope = handlerCtx.parentId ?? handlerCtx.currentScope;
   const facts: LogicFact[] = [
-    makeFact('node', [name, kind], line, column),
-    makeFact('contains', [handlerCtx.currentScope, name], line, column),
+    fact('node', [name, kind], line, column),
+    fact('contains', [containerScope, name], line, column),
   ];
 
   if (modifier === 'initial') {
-    facts.push(makeFact('initial', [name], line, column));
+    facts.push(fact('initial', [name], line, column));
   } else if (modifier === 'final') {
-    facts.push(makeFact('final', [name], line, column));
-  }
-
-  let bodyOutput: HandlerOutput = EMPTY_HANDLER_OUTPUT;
-  if (ctx.stateBlockBody()) {
-    bodyOutput = mergeHandlerOutputs(
-      ctx.stateBlockBody().stateInner().map((inner: any) =>
-        handleStateInner(inner, handlerCtx),
-      ),
-    );
-  } else if (ctx.stateInnerStatement()) {
-    bodyOutput = mergeHandlerOutputs(
-      [ctx.stateInnerStatement()].map((inner: any) =>
-        handleStateInnerStatement(inner, handlerCtx),
-      ),
-    );
+    facts.push(fact('final', [name], line, column));
   }
 
   return {
@@ -180,23 +220,23 @@ export function handleStateDecl(
 }
 
 export function handleCompositeDecl(
-  ctx: any,
+  ctx: CompositeDeclContext,
   handlerCtx: HandlerContext,
 ): HandlerOutput {
   const line = lineOf(ctx);
   const column = colOf(ctx);
-  const diagnostics = checkDomain(
-    [STATE_DIAGRAM],
+  const diagnostics = checkDomain([STATE_DIAGRAM])(
+    handlerCtx.diagramType,
     'composite state',
     line,
     column,
-  )(handlerCtx.diagramType);
+  );
 
-  const name = ctx._name!.text!;
+  const name = ctx._name?.text ?? '';
   const alias = cleanStr(ctx._alias?.text);
   const label = alias || name;
 
-  const symbol: SymbolEntry = makeSymbol(
+  const symbol = makeSymbol(
     name,
     'CompositeState',
     line,
@@ -204,18 +244,10 @@ export function handleCompositeDecl(
     handlerCtx.currentScope,
   );
 
-  const group: IRGroup = {
-    id: name,
-    label,
-    kind: 'composite',
-    childIds: [],
-    sourceLine: line,
-    sourceColumn: column,
-  };
-
+  const containerScope = handlerCtx.parentId ?? handlerCtx.currentScope;
   const facts: LogicFact[] = [
-    makeFact('node', [name, 'CompositeState'], line, column),
-    makeFact('contains', [handlerCtx.currentScope, name], line, column),
+    fact('node', [name, 'CompositeState'], line, column),
+    fact('contains', [containerScope, name], line, column),
   ];
 
   const childCtx: HandlerContext = {
@@ -225,17 +257,33 @@ export function handleCompositeDecl(
   };
 
   const innerOutput = mergeHandlerOutputs(
-    ctx.stateInnerStatement().map((stmt: any) =>
-      handleStateInnerStatement(stmt, childCtx),
+    pipe(
+      ctx.stateInnerStatement(),
+      map((stmt) => handleStateInnerStatement(stmt, childCtx)),
     ),
   );
 
-  const childIds = innerOutput.nodes.map((n) => n.id);
+  const directChildNodeIds = innerOutput.nodes
+    .filter((n) => n.parentId === name)
+    .map((n) => n.id);
+  const directChildGroupIds = innerOutput.groups
+    .filter((g) => g.parentId === name)
+    .map((g) => g.id);
+
+  const group: IRGroup = {
+    id: name,
+    label,
+    kind: 'composite',
+    ...(handlerCtx.parentId ? { parentId: handlerCtx.parentId } : {}),
+    childIds: [...directChildNodeIds, ...directChildGroupIds],
+    sourceLine: line,
+    sourceColumn: column,
+  };
 
   return {
     nodes: [...innerOutput.nodes],
     edges: [...innerOutput.edges],
-    groups: [{ ...group, childIds }, ...innerOutput.groups],
+    groups: [group, ...innerOutput.groups],
     sequenceItems: [...innerOutput.sequenceItems],
     symbols: [symbol, ...innerOutput.symbols],
     diagnostics: [...diagnostics, ...innerOutput.diagnostics],
@@ -244,25 +292,25 @@ export function handleCompositeDecl(
 }
 
 export function handlePseudoDecl(
-  ctx: any,
+  ctx: PseudoDeclContext,
   handlerCtx: HandlerContext,
 ): HandlerOutput {
   const line = lineOf(ctx);
   const column = colOf(ctx);
-  const diagnostics = checkDomain(
-    [STATE_DIAGRAM],
+  const diagnostics = checkDomain([STATE_DIAGRAM])(
+    handlerCtx.diagramType,
     'pseudo-state',
     line,
     column,
-  )(handlerCtx.diagramType);
+  );
 
   const kind = ctx._kind?.text ?? 'choice';
-  const name = ctx._name!.text!;
+  const name = ctx._name?.text ?? '';
   const label = kind === 'history' ? 'H' : name;
 
-  const node = makeNode(name, label, kind, line, column);
+  const node = makeNode(name, label, kind, line, column, handlerCtx.parentId);
 
-  const symbol: SymbolEntry = makeSymbol(
+  const symbol = makeSymbol(
     name,
     `PseudoState(${kind})`,
     line,
@@ -270,9 +318,10 @@ export function handlePseudoDecl(
     handlerCtx.currentScope,
   );
 
+  const containerScope = handlerCtx.parentId ?? handlerCtx.currentScope;
   const facts: LogicFact[] = [
-    makeFact('node', [name, kind], line, column),
-    makeFact('contains', [handlerCtx.currentScope, name], line, column),
+    fact('node', [name, kind], line, column),
+    fact('contains', [containerScope, name], line, column),
   ];
 
   return {
@@ -287,26 +336,17 @@ export function handlePseudoDecl(
 }
 
 export function handleStateInner(
-  ctx: any,
+  ctx: StateInnerContext,
   handlerCtx: HandlerContext,
 ): HandlerOutput {
   if (ctx.noteStatement()) {
-    return handlerCtx.handleNote({
-      position: ctx.noteStatement().notePosition().getText().replace('of', ' of ') as any,
-      targets: ctx.noteStatement().ID().map((t: any) => t.getText()),
-      text: cleanStr(ctx.noteStatement().STRING().getText()),
-      line: lineOf(ctx),
-      column: colOf(ctx),
-    });
+    return emitNote(ctx.noteStatement()!, handlerCtx);
   }
 
-  const phase = ctx._phase?.text;
-  const action = cleanStr(ctx._action?.getText());
+  const phase = ctx._phase?.text ?? '';
+  const action = cleanStr(ctx._action?.text);
   const line = lineOf(ctx);
   const column = colOf(ctx);
-
-  const metadata: Record<string, unknown> = {};
-  if (phase) metadata[phase] = action;
 
   return {
     nodes: [],
@@ -315,49 +355,39 @@ export function handleStateInner(
     sequenceItems: [],
     symbols: [],
     diagnostics: [],
-    facts: [makeFact('stateAction', [phase ?? '', action], line, column)],
+    facts: phase ? [fact('stateAction', [phase, action], line, column)] : [],
   };
 }
 
 export function handleStateInnerStatement(
-  ctx: any,
+  ctx: StateInnerStatementContext,
   handlerCtx: HandlerContext,
 ): HandlerOutput {
   if (ctx.stateStatement()) {
-    return handleStateStatement(ctx.stateStatement(), handlerCtx);
+    return handleStateStatement(ctx.stateStatement()!, handlerCtx);
   }
   if (ctx.commonTransition()) {
+    const t = ctx.commonTransition()!;
     return handlerCtx.handleTransition({
-      from: ctx.commonTransition()._from_!.getText(),
-      to: ctx.commonTransition()._to!.getText(),
-      guard: ctx.commonTransition().guard?.getText(),
-      label: cleanStr(ctx.commonTransition().label?.getText()),
-      action: cleanStr(ctx.commonTransition().action?.getText()),
-      line: lineOf(ctx),
-      column: colOf(ctx),
+      from: t._from_?.text ?? '',
+      to: t._to?.text ?? '',
+      dashed: t._arrow?.text === '-->',
+      guard: t._guard?.getText(),
+      label: cleanStr(t._label?.text) || undefined,
+      action: cleanStr(t._action?.text) || undefined,
+      line: lineOf(t),
+      column: colOf(t),
     });
   }
   if (ctx.noteStatement()) {
-    return handlerCtx.handleNote({
-      position: ctx.noteStatement().notePosition().getText().replace('of', ' of ') as any,
-      targets: ctx.noteStatement().ID().map((t: any) => t.getText()),
-      text: cleanStr(ctx.noteStatement().STRING().getText()),
-      line: lineOf(ctx),
-      column: colOf(ctx),
-    });
+    return emitNote(ctx.noteStatement()!, handlerCtx);
   }
   return EMPTY_HANDLER_OUTPUT;
 }
 
 export function handleStateHandler(
-  ctx: any,
+  ctx: StateStatementContext,
   handlerCtx: HandlerContext,
 ): HandlerOutput {
-  return mergeHandlerOutputs(
-    ctx.stateStatement().map((stmt: any) =>
-      handleStateStatement(stmt, handlerCtx),
-    ),
-  );
+  return handleStateStatement(ctx, handlerCtx);
 }
-
-import { checkDomain } from '../fp/combinators';
