@@ -4,29 +4,43 @@ import { AbstractParseTreeVisitor } from "antlr4ng";
 
 
 import { ProgramContext } from "./DiagramDSLParser.js";
+import { DiagramHeaderContext } from "./DiagramDSLParser.js";
 import { DiagramTypeContext } from "./DiagramDSLParser.js";
-import { DirectiveContext } from "./DiagramDSLParser.js";
+import { HeaderOptionContext } from "./DiagramDSLParser.js";
+import { DirectionOptionContext } from "./DiagramDSLParser.js";
+import { ThemeValueContext } from "./DiagramDSLParser.js";
 import { StatementContext } from "./DiagramDSLParser.js";
+import { DatabaseDeclContext } from "./DiagramDSLParser.js";
 import { CommonTransitionContext } from "./DiagramDSLParser.js";
-import { StateEndpointContext } from "./DiagramDSLParser.js";
-import { TransitionArrowContext } from "./DiagramDSLParser.js";
 import { NoteStatementContext } from "./DiagramDSLParser.js";
 import { NotePositionContext } from "./DiagramDSLParser.js";
+import { LogicalNotExprContext } from "./DiagramDSLParser.js";
+import { LogicalOrExprContext } from "./DiagramDSLParser.js";
+import { LogicalAndExprContext } from "./DiagramDSLParser.js";
+import { LiteralExprContext } from "./DiagramDSLParser.js";
+import { ComparisonExprContext } from "./DiagramDSLParser.js";
+import { AdditiveExprContext } from "./DiagramDSLParser.js";
+import { MultiplicativeExprContext } from "./DiagramDSLParser.js";
+import { ParenExprContext } from "./DiagramDSLParser.js";
+import { IdentifierExprContext } from "./DiagramDSLParser.js";
+import { QualifiedNameContext } from "./DiagramDSLParser.js";
+import { LiteralContext } from "./DiagramDSLParser.js";
+import { TypeRefContext } from "./DiagramDSLParser.js";
+import { TypeArgListContext } from "./DiagramDSLParser.js";
 import { StateStatementContext } from "./DiagramDSLParser.js";
 import { StateDeclContext } from "./DiagramDSLParser.js";
-import { CompositeStateDeclContext } from "./DiagramDSLParser.js";
+import { StateBlockBodyContext } from "./DiagramDSLParser.js";
+import { StateInnerContext } from "./DiagramDSLParser.js";
+import { CompositeDeclContext } from "./DiagramDSLParser.js";
 import { StateInnerStatementContext } from "./DiagramDSLParser.js";
-import { PseudoStateDeclContext } from "./DiagramDSLParser.js";
-import { StateModifierContext } from "./DiagramDSLParser.js";
-import { StateBodyContext } from "./DiagramDSLParser.js";
-import { StateBehaviorContext } from "./DiagramDSLParser.js";
+import { PseudoDeclContext } from "./DiagramDSLParser.js";
 import { FlowchartStatementContext } from "./DiagramDSLParser.js";
 import { NodeDeclContext } from "./DiagramDSLParser.js";
-import { NodeShapeContext } from "./DiagramDSLParser.js";
-import { SubgraphDeclContext } from "./DiagramDSLParser.js";
-import { ConditionalFlowContext } from "./DiagramDSLParser.js";
 import { StyleAnnotationContext } from "./DiagramDSLParser.js";
 import { StylePropContext } from "./DiagramDSLParser.js";
+import { GroupDeclContext } from "./DiagramDSLParser.js";
+import { FlowInnerStatementContext } from "./DiagramDSLParser.js";
+import { FlowEdgeContext } from "./DiagramDSLParser.js";
 import { ClassStatementContext } from "./DiagramDSLParser.js";
 import { PackageDeclContext } from "./DiagramDSLParser.js";
 import { ClassDeclContext } from "./DiagramDSLParser.js";
@@ -42,11 +56,9 @@ import { MemberModifierContext } from "./DiagramDSLParser.js";
 import { ParamListContext } from "./DiagramDSLParser.js";
 import { ParamContext } from "./DiagramDSLParser.js";
 import { ClassRelationContext } from "./DiagramDSLParser.js";
-import { ClassRelArrowContext } from "./DiagramDSLParser.js";
 import { ErStatementContext } from "./DiagramDSLParser.js";
 import { EntityDeclContext } from "./DiagramDSLParser.js";
 import { ErAttributeContext } from "./DiagramDSLParser.js";
-import { ErConstraintsContext } from "./DiagramDSLParser.js";
 import { ErConstraintContext } from "./DiagramDSLParser.js";
 import { ErRelationContext } from "./DiagramDSLParser.js";
 import { ErCardinalityContext } from "./DiagramDSLParser.js";
@@ -59,20 +71,8 @@ import { OptBlockContext } from "./DiagramDSLParser.js";
 import { AltBlockContext } from "./DiagramDSLParser.js";
 import { ElseBranchContext } from "./DiagramDSLParser.js";
 import { ParBlockContext } from "./DiagramDSLParser.js";
+import { AndBranchContext } from "./DiagramDSLParser.js";
 import { SequenceInnerStatementContext } from "./DiagramDSLParser.js";
-import { LogicalNotExprContext } from "./DiagramDSLParser.js";
-import { LogicalOrExprContext } from "./DiagramDSLParser.js";
-import { LogicalAndExprContext } from "./DiagramDSLParser.js";
-import { LiteralExprContext } from "./DiagramDSLParser.js";
-import { ComparisonExprContext } from "./DiagramDSLParser.js";
-import { AdditiveExprContext } from "./DiagramDSLParser.js";
-import { MultiplicativeExprContext } from "./DiagramDSLParser.js";
-import { ParenExprContext } from "./DiagramDSLParser.js";
-import { IdentifierExprContext } from "./DiagramDSLParser.js";
-import { QualifiedNameContext } from "./DiagramDSLParser.js";
-import { LiteralContext } from "./DiagramDSLParser.js";
-import { TypeRefContext } from "./DiagramDSLParser.js";
-import { TypeArgListContext } from "./DiagramDSLParser.js";
 
 
 /**
@@ -90,17 +90,35 @@ export class DiagramDSLVisitor<Result> extends AbstractParseTreeVisitor<Result> 
      */
     visitProgram?: (ctx: ProgramContext) => Result;
     /**
+     * Visit a parse tree produced by `DiagramDSLParser.diagramHeader`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitDiagramHeader?: (ctx: DiagramHeaderContext) => Result;
+    /**
      * Visit a parse tree produced by `DiagramDSLParser.diagramType`.
      * @param ctx the parse tree
      * @return the visitor result
      */
     visitDiagramType?: (ctx: DiagramTypeContext) => Result;
     /**
-     * Visit a parse tree produced by `DiagramDSLParser.directive`.
+     * Visit a parse tree produced by `DiagramDSLParser.headerOption`.
      * @param ctx the parse tree
      * @return the visitor result
      */
-    visitDirective?: (ctx: DirectiveContext) => Result;
+    visitHeaderOption?: (ctx: HeaderOptionContext) => Result;
+    /**
+     * Visit a parse tree produced by `DiagramDSLParser.directionOption`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitDirectionOption?: (ctx: DirectionOptionContext) => Result;
+    /**
+     * Visit a parse tree produced by `DiagramDSLParser.themeValue`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitThemeValue?: (ctx: ThemeValueContext) => Result;
     /**
      * Visit a parse tree produced by `DiagramDSLParser.statement`.
      * @param ctx the parse tree
@@ -108,23 +126,17 @@ export class DiagramDSLVisitor<Result> extends AbstractParseTreeVisitor<Result> 
      */
     visitStatement?: (ctx: StatementContext) => Result;
     /**
+     * Visit a parse tree produced by `DiagramDSLParser.databaseDecl`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitDatabaseDecl?: (ctx: DatabaseDeclContext) => Result;
+    /**
      * Visit a parse tree produced by `DiagramDSLParser.commonTransition`.
      * @param ctx the parse tree
      * @return the visitor result
      */
     visitCommonTransition?: (ctx: CommonTransitionContext) => Result;
-    /**
-     * Visit a parse tree produced by `DiagramDSLParser.stateEndpoint`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitStateEndpoint?: (ctx: StateEndpointContext) => Result;
-    /**
-     * Visit a parse tree produced by `DiagramDSLParser.transitionArrow`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitTransitionArrow?: (ctx: TransitionArrowContext) => Result;
     /**
      * Visit a parse tree produced by `DiagramDSLParser.noteStatement`.
      * @param ctx the parse tree
@@ -138,6 +150,93 @@ export class DiagramDSLVisitor<Result> extends AbstractParseTreeVisitor<Result> 
      */
     visitNotePosition?: (ctx: NotePositionContext) => Result;
     /**
+     * Visit a parse tree produced by the `logicalNotExpr`
+     * labeled alternative in `DiagramDSLParser.expr`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitLogicalNotExpr?: (ctx: LogicalNotExprContext) => Result;
+    /**
+     * Visit a parse tree produced by the `logicalOrExpr`
+     * labeled alternative in `DiagramDSLParser.expr`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitLogicalOrExpr?: (ctx: LogicalOrExprContext) => Result;
+    /**
+     * Visit a parse tree produced by the `logicalAndExpr`
+     * labeled alternative in `DiagramDSLParser.expr`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitLogicalAndExpr?: (ctx: LogicalAndExprContext) => Result;
+    /**
+     * Visit a parse tree produced by the `literalExpr`
+     * labeled alternative in `DiagramDSLParser.expr`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitLiteralExpr?: (ctx: LiteralExprContext) => Result;
+    /**
+     * Visit a parse tree produced by the `comparisonExpr`
+     * labeled alternative in `DiagramDSLParser.expr`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitComparisonExpr?: (ctx: ComparisonExprContext) => Result;
+    /**
+     * Visit a parse tree produced by the `additiveExpr`
+     * labeled alternative in `DiagramDSLParser.expr`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitAdditiveExpr?: (ctx: AdditiveExprContext) => Result;
+    /**
+     * Visit a parse tree produced by the `multiplicativeExpr`
+     * labeled alternative in `DiagramDSLParser.expr`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitMultiplicativeExpr?: (ctx: MultiplicativeExprContext) => Result;
+    /**
+     * Visit a parse tree produced by the `parenExpr`
+     * labeled alternative in `DiagramDSLParser.expr`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitParenExpr?: (ctx: ParenExprContext) => Result;
+    /**
+     * Visit a parse tree produced by the `identifierExpr`
+     * labeled alternative in `DiagramDSLParser.expr`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitIdentifierExpr?: (ctx: IdentifierExprContext) => Result;
+    /**
+     * Visit a parse tree produced by `DiagramDSLParser.qualifiedName`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitQualifiedName?: (ctx: QualifiedNameContext) => Result;
+    /**
+     * Visit a parse tree produced by `DiagramDSLParser.literal`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitLiteral?: (ctx: LiteralContext) => Result;
+    /**
+     * Visit a parse tree produced by `DiagramDSLParser.typeRef`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitTypeRef?: (ctx: TypeRefContext) => Result;
+    /**
+     * Visit a parse tree produced by `DiagramDSLParser.typeArgList`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitTypeArgList?: (ctx: TypeArgListContext) => Result;
+    /**
      * Visit a parse tree produced by `DiagramDSLParser.stateStatement`.
      * @param ctx the parse tree
      * @return the visitor result
@@ -150,11 +249,23 @@ export class DiagramDSLVisitor<Result> extends AbstractParseTreeVisitor<Result> 
      */
     visitStateDecl?: (ctx: StateDeclContext) => Result;
     /**
-     * Visit a parse tree produced by `DiagramDSLParser.compositeStateDecl`.
+     * Visit a parse tree produced by `DiagramDSLParser.stateBlockBody`.
      * @param ctx the parse tree
      * @return the visitor result
      */
-    visitCompositeStateDecl?: (ctx: CompositeStateDeclContext) => Result;
+    visitStateBlockBody?: (ctx: StateBlockBodyContext) => Result;
+    /**
+     * Visit a parse tree produced by `DiagramDSLParser.stateInner`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitStateInner?: (ctx: StateInnerContext) => Result;
+    /**
+     * Visit a parse tree produced by `DiagramDSLParser.compositeDecl`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitCompositeDecl?: (ctx: CompositeDeclContext) => Result;
     /**
      * Visit a parse tree produced by `DiagramDSLParser.stateInnerStatement`.
      * @param ctx the parse tree
@@ -162,29 +273,11 @@ export class DiagramDSLVisitor<Result> extends AbstractParseTreeVisitor<Result> 
      */
     visitStateInnerStatement?: (ctx: StateInnerStatementContext) => Result;
     /**
-     * Visit a parse tree produced by `DiagramDSLParser.pseudoStateDecl`.
+     * Visit a parse tree produced by `DiagramDSLParser.pseudoDecl`.
      * @param ctx the parse tree
      * @return the visitor result
      */
-    visitPseudoStateDecl?: (ctx: PseudoStateDeclContext) => Result;
-    /**
-     * Visit a parse tree produced by `DiagramDSLParser.stateModifier`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitStateModifier?: (ctx: StateModifierContext) => Result;
-    /**
-     * Visit a parse tree produced by `DiagramDSLParser.stateBody`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitStateBody?: (ctx: StateBodyContext) => Result;
-    /**
-     * Visit a parse tree produced by `DiagramDSLParser.stateBehavior`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitStateBehavior?: (ctx: StateBehaviorContext) => Result;
+    visitPseudoDecl?: (ctx: PseudoDeclContext) => Result;
     /**
      * Visit a parse tree produced by `DiagramDSLParser.flowchartStatement`.
      * @param ctx the parse tree
@@ -198,24 +291,6 @@ export class DiagramDSLVisitor<Result> extends AbstractParseTreeVisitor<Result> 
      */
     visitNodeDecl?: (ctx: NodeDeclContext) => Result;
     /**
-     * Visit a parse tree produced by `DiagramDSLParser.nodeShape`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitNodeShape?: (ctx: NodeShapeContext) => Result;
-    /**
-     * Visit a parse tree produced by `DiagramDSLParser.subgraphDecl`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitSubgraphDecl?: (ctx: SubgraphDeclContext) => Result;
-    /**
-     * Visit a parse tree produced by `DiagramDSLParser.conditionalFlow`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitConditionalFlow?: (ctx: ConditionalFlowContext) => Result;
-    /**
      * Visit a parse tree produced by `DiagramDSLParser.styleAnnotation`.
      * @param ctx the parse tree
      * @return the visitor result
@@ -227,6 +302,24 @@ export class DiagramDSLVisitor<Result> extends AbstractParseTreeVisitor<Result> 
      * @return the visitor result
      */
     visitStyleProp?: (ctx: StylePropContext) => Result;
+    /**
+     * Visit a parse tree produced by `DiagramDSLParser.groupDecl`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitGroupDecl?: (ctx: GroupDeclContext) => Result;
+    /**
+     * Visit a parse tree produced by `DiagramDSLParser.flowInnerStatement`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitFlowInnerStatement?: (ctx: FlowInnerStatementContext) => Result;
+    /**
+     * Visit a parse tree produced by `DiagramDSLParser.flowEdge`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitFlowEdge?: (ctx: FlowEdgeContext) => Result;
     /**
      * Visit a parse tree produced by `DiagramDSLParser.classStatement`.
      * @param ctx the parse tree
@@ -320,12 +413,6 @@ export class DiagramDSLVisitor<Result> extends AbstractParseTreeVisitor<Result> 
      */
     visitClassRelation?: (ctx: ClassRelationContext) => Result;
     /**
-     * Visit a parse tree produced by `DiagramDSLParser.classRelArrow`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitClassRelArrow?: (ctx: ClassRelArrowContext) => Result;
-    /**
      * Visit a parse tree produced by `DiagramDSLParser.erStatement`.
      * @param ctx the parse tree
      * @return the visitor result
@@ -343,12 +430,6 @@ export class DiagramDSLVisitor<Result> extends AbstractParseTreeVisitor<Result> 
      * @return the visitor result
      */
     visitErAttribute?: (ctx: ErAttributeContext) => Result;
-    /**
-     * Visit a parse tree produced by `DiagramDSLParser.erConstraints`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitErConstraints?: (ctx: ErConstraintsContext) => Result;
     /**
      * Visit a parse tree produced by `DiagramDSLParser.erConstraint`.
      * @param ctx the parse tree
@@ -422,97 +503,16 @@ export class DiagramDSLVisitor<Result> extends AbstractParseTreeVisitor<Result> 
      */
     visitParBlock?: (ctx: ParBlockContext) => Result;
     /**
+     * Visit a parse tree produced by `DiagramDSLParser.andBranch`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitAndBranch?: (ctx: AndBranchContext) => Result;
+    /**
      * Visit a parse tree produced by `DiagramDSLParser.sequenceInnerStatement`.
      * @param ctx the parse tree
      * @return the visitor result
      */
     visitSequenceInnerStatement?: (ctx: SequenceInnerStatementContext) => Result;
-    /**
-     * Visit a parse tree produced by the `logicalNotExpr`
-     * labeled alternative in `DiagramDSLParser.expr`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitLogicalNotExpr?: (ctx: LogicalNotExprContext) => Result;
-    /**
-     * Visit a parse tree produced by the `logicalOrExpr`
-     * labeled alternative in `DiagramDSLParser.expr`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitLogicalOrExpr?: (ctx: LogicalOrExprContext) => Result;
-    /**
-     * Visit a parse tree produced by the `logicalAndExpr`
-     * labeled alternative in `DiagramDSLParser.expr`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitLogicalAndExpr?: (ctx: LogicalAndExprContext) => Result;
-    /**
-     * Visit a parse tree produced by the `literalExpr`
-     * labeled alternative in `DiagramDSLParser.expr`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitLiteralExpr?: (ctx: LiteralExprContext) => Result;
-    /**
-     * Visit a parse tree produced by the `comparisonExpr`
-     * labeled alternative in `DiagramDSLParser.expr`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitComparisonExpr?: (ctx: ComparisonExprContext) => Result;
-    /**
-     * Visit a parse tree produced by the `additiveExpr`
-     * labeled alternative in `DiagramDSLParser.expr`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitAdditiveExpr?: (ctx: AdditiveExprContext) => Result;
-    /**
-     * Visit a parse tree produced by the `multiplicativeExpr`
-     * labeled alternative in `DiagramDSLParser.expr`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitMultiplicativeExpr?: (ctx: MultiplicativeExprContext) => Result;
-    /**
-     * Visit a parse tree produced by the `parenExpr`
-     * labeled alternative in `DiagramDSLParser.expr`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitParenExpr?: (ctx: ParenExprContext) => Result;
-    /**
-     * Visit a parse tree produced by the `identifierExpr`
-     * labeled alternative in `DiagramDSLParser.expr`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitIdentifierExpr?: (ctx: IdentifierExprContext) => Result;
-    /**
-     * Visit a parse tree produced by `DiagramDSLParser.qualifiedName`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitQualifiedName?: (ctx: QualifiedNameContext) => Result;
-    /**
-     * Visit a parse tree produced by `DiagramDSLParser.literal`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitLiteral?: (ctx: LiteralContext) => Result;
-    /**
-     * Visit a parse tree produced by `DiagramDSLParser.typeRef`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitTypeRef?: (ctx: TypeRefContext) => Result;
-    /**
-     * Visit a parse tree produced by `DiagramDSLParser.typeArgList`.
-     * @param ctx the parse tree
-     * @return the visitor result
-     */
-    visitTypeArgList?: (ctx: TypeArgListContext) => Result;
 }
 
