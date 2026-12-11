@@ -8,12 +8,16 @@ import {
   handleSequenceStatement,
   mergeHandlerOutputs,
 } from '../src/compiler/handlers/sequenceHandler';
+import { validateSequence } from '../src/compiler/validators/sequenceValidator';
 import {
   EMPTY_HANDLER_OUTPUT,
+  type DiagramIR,
   type DiagramKind,
   type HandlerContext,
   type HandlerOutput,
+  type IRSequenceItem,
   type ParseTreeNode,
+  type ValidatorInput,
 } from '../src/compiler/core/ast';
 
 function parseDsl(source: string): {
@@ -395,5 +399,294 @@ describe('sequenceHandler (Task 2)', () => {
     expect(output.diagnostics.every((d) => d.type === 'SEMANTIC' && d.severity === 'error')).toBe(
       true,
     );
+  });
+});
+
+function createSequenceValidatorInput(
+  participants: readonly string[],
+  sequenceItems: readonly IRSequenceItem[],
+  diagramType: DiagramKind = 'sequence',
+): ValidatorInput {
+  const nodes = participants.map((name, index) => ({
+    id: name,
+    label: name,
+    kind: 'participant',
+    sourceLine: index + 2,
+    sourceColumn: 1,
+  }));
+  const symbolTable = participants.map((name, index) => ({
+    name,
+    kind: 'participant',
+    scope: 'global',
+    line: index + 2,
+    column: 1,
+  }));
+  const logicFacts = participants.map((name, index) => ({
+    predicate: 'participant',
+    args: [name, 'participant'] as const,
+    line: index + 2,
+    column: 1,
+  }));
+
+  const diagramIR: DiagramIR = {
+    diagramType,
+    title: 'Sequence Test',
+    direction: 'TB',
+    theme: 'default',
+    nodes,
+    edges: [],
+    groups: [],
+    sequenceItems,
+  };
+
+  return { diagramIR, symbolTable, logicFacts };
+}
+
+describe('sequenceValidator — Rule 6 (Task 3)', () => {
+  it('returns empty diagnostics for non-sequence diagrams', () => {
+    const input = createSequenceValidatorInput(
+      ['API'],
+      [{ kind: 'deactivate', participant: 'API', sourceLine: 5, sourceColumn: 1 }],
+      'flowchart',
+    );
+    expect(validateSequence(input)).toEqual([]);
+  });
+
+  it('passes valid balanced and nested re-entrant activations with zero diagnostics', () => {
+    const input = createSequenceValidatorInput(['Client', 'API'], [
+      { kind: 'message', from: 'Client', to: 'API', label: 'POST', dashed: false, sourceLine: 4, sourceColumn: 1 },
+      { kind: 'activate', participant: 'API', sourceLine: 5, sourceColumn: 1 },
+      { kind: 'activate', participant: 'API', sourceLine: 6, sourceColumn: 1 },
+      { kind: 'deactivate', participant: 'API', sourceLine: 7, sourceColumn: 1 },
+      { kind: 'deactivate', participant: 'API', sourceLine: 8, sourceColumn: 1 },
+    ]);
+
+    expect(validateSequence(input)).toEqual([]);
+  });
+
+  it('emits SEMANTIC error when deactivating a participant at depth 0', () => {
+    const input = createSequenceValidatorInput(['API'], [
+      { kind: 'deactivate', participant: 'API', sourceLine: 5, sourceColumn: 3 },
+    ]);
+
+    const diagnostics = validateSequence(input);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]).toMatchObject({
+      type: 'SEMANTIC',
+      severity: 'error',
+      line: 5,
+      column: 3,
+    });
+    expect(diagnostics[0].message).toContain('API');
+  });
+
+  it('emits non-blocking SEMANTIC warning when a participant remains active at end', () => {
+    const input = createSequenceValidatorInput(['API'], [
+      { kind: 'activate', participant: 'API', sourceLine: 4, sourceColumn: 2 },
+    ]);
+
+    const diagnostics = validateSequence(input);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]).toMatchObject({
+      type: 'SEMANTIC',
+      severity: 'warning',
+      line: 4,
+      column: 2,
+    });
+    expect(diagnostics[0].message).toContain('API');
+    expect(diagnostics.every((d) => d.severity !== 'error')).toBe(true);
+  });
+
+  it('forks depth maps across alt/else branches without double-counting activations', () => {
+    const input = createSequenceValidatorInput(['API'], [
+      {
+        kind: 'fragment',
+        operator: 'alt',
+        sourceLine: 4,
+        sourceColumn: 1,
+        branches: [
+          {
+            label: 'Approved',
+            items: [{ kind: 'activate', participant: 'API', sourceLine: 5, sourceColumn: 3 }],
+          },
+          {
+            label: 'Declined',
+            items: [{ kind: 'activate', participant: 'API', sourceLine: 7, sourceColumn: 3 }],
+          },
+        ],
+      },
+      { kind: 'deactivate', participant: 'API', sourceLine: 9, sourceColumn: 1 },
+    ]);
+
+    expect(validateSequence(input)).toEqual([]);
+  });
+
+  it('detects depth-0 deactivate inside else branch even if alt branch activated it', () => {
+    const input = createSequenceValidatorInput(['API'], [
+      {
+        kind: 'fragment',
+        operator: 'alt',
+        sourceLine: 4,
+        sourceColumn: 1,
+        branches: [
+          {
+            label: 'Branch A',
+            items: [
+              { kind: 'activate', participant: 'API', sourceLine: 5, sourceColumn: 3 },
+              { kind: 'deactivate', participant: 'API', sourceLine: 6, sourceColumn: 3 },
+            ],
+          },
+          {
+            label: 'Branch B',
+            items: [{ kind: 'deactivate', participant: 'API', sourceLine: 8, sourceColumn: 3 }],
+          },
+        ],
+      },
+    ]);
+
+    const diagnostics = validateSequence(input);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]).toMatchObject({
+      type: 'SEMANTIC',
+      severity: 'error',
+      line: 8,
+      column: 3,
+    });
+  });
+
+  it('handles opt, loop, and par/and branch-aware activations accurately', () => {
+    const input = createSequenceValidatorInput(['API', 'DB'], [
+      {
+        kind: 'fragment',
+        operator: 'opt',
+        sourceLine: 4,
+        sourceColumn: 1,
+        branches: [
+          {
+            label: 'Has Coupon',
+            items: [{ kind: 'activate', participant: 'API', sourceLine: 5, sourceColumn: 3 }],
+          },
+        ],
+      },
+      {
+        kind: 'fragment',
+        operator: 'loop',
+        sourceLine: 7,
+        sourceColumn: 1,
+        branches: [
+          {
+            label: 'Retry',
+            items: [
+              { kind: 'activate', participant: 'DB', sourceLine: 8, sourceColumn: 3 },
+              { kind: 'deactivate', participant: 'DB', sourceLine: 9, sourceColumn: 3 },
+            ],
+          },
+        ],
+      },
+      {
+        kind: 'fragment',
+        operator: 'par',
+        sourceLine: 11,
+        sourceColumn: 1,
+        branches: [
+          {
+            label: 'Notify',
+            items: [{ kind: 'deactivate', participant: 'DB', sourceLine: 12, sourceColumn: 3 }],
+          },
+          {
+            label: 'Audit',
+            items: [
+              { kind: 'activate', participant: 'DB', sourceLine: 14, sourceColumn: 3 },
+              { kind: 'deactivate', participant: 'DB', sourceLine: 15, sourceColumn: 3 },
+            ],
+          },
+        ],
+      },
+    ]);
+
+    const diagnostics = validateSequence(input);
+    expect(diagnostics).toHaveLength(2);
+    expect(diagnostics[0]).toMatchObject({
+      type: 'SEMANTIC',
+      severity: 'warning',
+      line: 5,
+      column: 3,
+    });
+    expect(diagnostics[1]).toMatchObject({
+      type: 'SEMANTIC',
+      severity: 'error',
+      line: 12,
+      column: 3,
+    });
+  });
+
+  it('reports SEMANTIC error for undeclared participants in messages, activations, notes, and nested fragments', () => {
+    const input = createSequenceValidatorInput(['API'], [
+      { kind: 'message', from: 'Ghost', to: 'API', label: 'Ping', dashed: false, sourceLine: 4, sourceColumn: 1 },
+      { kind: 'message', from: 'Shadow', to: 'Shadow', label: 'Self', dashed: false, sourceLine: 5, sourceColumn: 1 },
+      { kind: 'activate', participant: 'UnknownA', sourceLine: 6, sourceColumn: 1 },
+      { kind: 'deactivate', participant: 'UnknownA', sourceLine: 7, sourceColumn: 1 },
+      { kind: 'note', position: 'over', targets: ['API', 'MissingNoteTarget'], text: 'Note', sourceLine: 8, sourceColumn: 1 },
+      {
+        kind: 'fragment',
+        operator: 'alt',
+        sourceLine: 9,
+        sourceColumn: 1,
+        branches: [
+          {
+            label: 'Nested',
+            items: [
+              { kind: 'message', from: 'API', to: 'NestedGhost', label: 'Call', dashed: true, sourceLine: 10, sourceColumn: 3 },
+            ],
+          },
+        ],
+      },
+    ]);
+
+    const diagnostics = validateSequence(input);
+    const undeclaredErrors = diagnostics.filter(
+      (d) => d.type === 'SEMANTIC' && d.severity === 'error' && d.message.toLowerCase().includes('undeclared'),
+    );
+
+    expect(undeclaredErrors.map((d) => d.line)).toEqual([4, 5, 6, 7, 8, 10]);
+  });
+
+  it('integrates cleanly with sequenceHandler output on parsed sequence DSL', () => {
+    const source = [
+      'sequence "Checkout"',
+      'actor Client "Web Client"',
+      'participant API "Gateway"',
+      'database DB "Orders DB"',
+      'alt "Valid"',
+      '  activate API',
+      '  Client -> API: "POST /checkout"',
+      '  API -> DB: "INSERT"',
+      'else "Cached"',
+      '  activate API',
+      '  note over Client, API: "Hit cache"',
+      'end',
+      'deactivate API',
+      'end',
+    ].join('\n');
+
+    const output = runSequenceStatements(source);
+    expect(output.diagnostics).toEqual([]);
+
+    const diagnostics = validateSequence({
+      diagramIR: {
+        diagramType: 'sequence',
+        title: 'Checkout',
+        direction: 'TB',
+        theme: 'default',
+        nodes: output.nodes,
+        edges: output.edges,
+        groups: output.groups,
+        sequenceItems: output.sequenceItems,
+      },
+      symbolTable: output.symbols,
+      logicFacts: output.facts,
+    });
+
+    expect(diagnostics).toEqual([]);
   });
 });
