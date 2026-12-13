@@ -1,6 +1,7 @@
 import type { Monaco } from '@monaco-editor/react';
 
 export const DSL_LANGUAGE_ID = 'diagram-dsl';
+export const DSL_THEME_ID = 'codestrike-ulm-dark';
 
 export interface DslSnippet {
   readonly label: string;
@@ -316,6 +317,33 @@ export function registerDslLanguage(monaco: Monaco): void {
       ],
     },
   });
+
+  if (monaco.editor?.defineTheme) {
+    monaco.editor.defineTheme(DSL_THEME_ID, {
+      base: 'vs-dark',
+      inherit: true,
+      rules: [
+        { token: 'keyword.control', foreground: 'f97316', fontStyle: 'bold' },
+        { token: 'keyword', foreground: 'e2e8f0', fontStyle: 'bold' },
+        { token: 'operator', foreground: 'fb923c' },
+        { token: 'string', foreground: '86efac' },
+        { token: 'comment', foreground: '71767e', fontStyle: 'italic' },
+        { token: 'number', foreground: 'fcd34d' },
+        { token: 'type', foreground: '93c5fd' },
+      ],
+      colors: {
+        'editor.background': '#181a1c',
+        'editor.foreground': '#f3f2ee',
+        'editorLineNumber.foreground': '#636870',
+        'editorLineNumber.activeForeground': '#f3f2ee',
+        'editorCursor.foreground': '#e04f16',
+        'editor.lineHighlightBackground': '#22252a',
+        'editor.selectionBackground': '#e04f1638',
+        'editor.inactiveSelectionBackground': '#e04f161f',
+        'editorGutter.background': '#181a1c',
+      },
+    });
+  }
 
   monaco.languages.registerCompletionItemProvider(DSL_LANGUAGE_ID, {
     provideCompletionItems: (

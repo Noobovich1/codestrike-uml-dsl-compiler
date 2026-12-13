@@ -216,7 +216,7 @@ describe('IDE Components (Navbar, DiagnosticsAndSymbols, ParseTreeViewer)', () =
     expect(html).toContain('Export PNG');
   });
 
-  it('renders DiagnosticsAndSymbols tabs including Logic Facts (KB) and Diagram IR (JSON)', () => {
+  it('renders DiagnosticsAndSymbols tabs (Diagnostics, Symbol Table, Logic Facts) with WAI-ARIA roles', () => {
     const html = renderToStaticMarkup(
       createElement(DiagnosticsAndSymbols, {
         result: sampleResult,
@@ -227,7 +227,7 @@ describe('IDE Components (Navbar, DiagnosticsAndSymbols, ParseTreeViewer)', () =
     expect(html).toContain('Diagnostics');
     expect(html).toContain('Symbol Table');
     expect(html).toContain('Logic Facts (KB)');
-    expect(html).toContain('Diagram IR (JSON)');
+    expect(html).toContain('role="tabpanel"');
     expect(html).toContain('Unclosed activation for API');
   });
 

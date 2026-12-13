@@ -82,3 +82,25 @@ export function collectExpandablePaths(
   );
   return [path, ...childPaths];
 }
+
+export function collectExpandablePathsUpToDepth(
+  node: ParseTreeNode | undefined,
+  maxDepth: number,
+  depth: number = 0,
+  path: string = '0',
+): readonly string[] {
+  if (!node || node.children.length === 0 || depth >= maxDepth) {
+    return [];
+  }
+  const childPaths = node.children.flatMap((child, idx) =>
+    collectExpandablePathsUpToDepth(child, maxDepth, depth + 1, `${path}.${idx}`),
+  );
+  return [path, ...childPaths];
+}
+
+export function countParseTreeNodes(node: ParseTreeNode | undefined): number {
+  if (!node) {
+    return 0;
+  }
+  return 1 + node.children.reduce((sum, child) => sum + countParseTreeNodes(child), 0);
+}

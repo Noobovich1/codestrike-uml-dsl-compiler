@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react';
+import type { KeyboardEvent, MouseEvent } from 'react';
 import type { SceneShape } from '../sceneTypes';
 import { ClassBoxShape, ErEntityShape } from './ClassErShapes';
 import {
@@ -83,13 +83,29 @@ export function ShapeRenderer({
     onSelectLine?.(shape.sourceLine, shape.sourceColumn);
   };
 
+  const handleKeyDown = (e: KeyboardEvent<SVGGElement>) => {
+    if (onSelectLine && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      e.stopPropagation();
+      onSelectLine(shape.sourceLine, shape.sourceColumn);
+    }
+  };
+
   return (
     <g
+      role={onSelectLine ? 'button' : undefined}
+      tabIndex={onSelectLine ? 0 : undefined}
+      aria-label={
+        onSelectLine
+          ? `${shape.kind} ${shape.label}, line ${shape.sourceLine}`
+          : undefined
+      }
       data-shape-id={shape.id}
       data-shape-kind={shape.kind}
       data-source-line={shape.sourceLine}
       data-source-column={shape.sourceColumn}
       onClick={handleClick}
+      onKeyDown={handleKeyDown}
       style={{ cursor: onSelectLine ? 'pointer' : 'default' }}
     >
       {renderShapeBody(shape, theme)}

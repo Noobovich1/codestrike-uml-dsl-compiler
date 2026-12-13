@@ -1,8 +1,13 @@
 import { useEffect, useRef } from 'react';
 import Editor, { type BeforeMount, type OnMount } from '@monaco-editor/react';
+import { RotateCcw } from 'lucide-react';
 import type { CompilerDiagnostic } from '../compiler/core/ast';
 import { buildMonacoMarkers } from './ideHelpers';
-import { DSL_LANGUAGE_ID, registerDslLanguage } from './monacoDslLanguage';
+import {
+  DSL_LANGUAGE_ID,
+  DSL_THEME_ID,
+  registerDslLanguage,
+} from './monacoDslLanguage';
 
 export interface EditorJumpTarget {
   readonly line: number;
@@ -15,6 +20,10 @@ export interface EditorPanelProps {
   readonly onChange: (value: string) => void;
   readonly diagnostics: readonly CompilerDiagnostic[];
   readonly jumpTarget?: EditorJumpTarget | null;
+  readonly fileName?: string;
+  readonly presetDescription?: string;
+  readonly isDirty?: boolean;
+  readonly onResetToPreset?: () => void;
 }
 
 export function EditorPanel({
@@ -22,9 +31,15 @@ export function EditorPanel({
   onChange,
   diagnostics,
   jumpTarget,
+  fileName = 'diagram.uml-dsl',
+  presetDescription,
+  isDirty = false,
+  onResetToPreset,
 }: EditorPanelProps) {
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
+
+  const lineCount = value.length === 0 ? 0 : value.split('\n').length;
 
   const handleBeforeMount: BeforeMount = (monaco) => {
     registerDslLanguage(monaco);
@@ -74,25 +89,71 @@ export function EditorPanel({
   }, [jumpTarget]);
 
   return (
-    <div style={{ flex: 1, minHeight: 0, width: '100%' }}>
-      <Editor
-        height="100%"
-        defaultLanguage={DSL_LANGUAGE_ID}
-        language={DSL_LANGUAGE_ID}
-        theme="vs-dark"
-        value={value}
-        onChange={(next) => onChange(next ?? '')}
-        beforeMount={handleBeforeMount}
-        onMount={handleMount}
-        options={{
-          fontSize: 13.5,
-          minimap: { enabled: false },
-          scrollBeyondLastLine: false,
-          automaticLayout: true,
-          tabSize: 2,
-          wordWrap: 'on',
-        }}
-      />
+    <div style={{ flex: 1, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column' }}>
+      <div className="ide-editor-bar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+          <span className="ide-editor-file">{fileName}</span>
+          {isDirty && <span className="ide-dirty-pill">Modified</span>}
+          {!isDirty && presetDescription && (
+            <span
+              style={{
+                color: 'var(--shell-subtle)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                fontSize: '11px',
+              }}
+              title={presetDescription}
+            >
+              — {presetDescription}
+            </span>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+          {isDirty && onResetToPreset && (
+            <button
+              type="button"
+              className="ide-btn"
+              style={{ height: '22px', padding: '0 7px', fontSize: '11px' }}
+              onClick={onResetToPreset}
+              title="Revert changes back to the original preset"
+            >
+              <RotateCcw size={11} aria-hidden="true" />
+              <span>Reset</span>
+            </button>
+          )}
+          <span className="ide-editor-meta">
+            {DSL_LANGUAGE_ID} · {lineCount} ln
+          </span>
+        </div>
+      </div>
+
+      <div style={{ flex: 1, minHeight: 0, width: '100%' }}>
+        <Editor
+          height="100%"
+          defaultLanguage={DSL_LANGUAGE_ID}
+          language={DSL_LANGUAGE_ID}
+          theme={DSL_THEME_ID}
+          value={value}
+          onChange={(next) => onChange(next ?? '')}
+          beforeMount={handleBeforeMount}
+          onMount={handleMount}
+          options={{
+            fontSize: 13,
+            lineHeight: 21,
+            fontFamily:
+              "'JetBrains Mono', 'Cascadia Code', 'Fira Code', ui-monospace, monospace",
+            minimap: { enabled: false },
+            scrollBeyondLastLine: false,
+            automaticLayout: true,
+            tabSize: 2,
+            wordWrap: 'on',
+            padding: { top: 10, bottom: 10 },
+            renderLineHighlight: 'line',
+          }}
+        />
+      </div>
     </div>
   );
 }

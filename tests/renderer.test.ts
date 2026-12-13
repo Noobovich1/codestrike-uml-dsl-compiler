@@ -509,11 +509,13 @@ describe('SvgDiagramCanvas & Standalone SVG Export', () => {
       createElement(SvgDiagramCanvas, { result: okResult }),
     );
     expect(html).toContain('<svg');
+    expect(html).toContain('role="group"');
     expect(html).toContain('Start');
     expect(html).toContain('data-source-line="2"');
     expect(html).toContain('100%');
-    expect(html).toContain('SVG');
-    expect(html).toContain('PNG');
+    expect(html).toContain('aria-label="Zoom in"');
+    expect(html).toContain('aria-label="Zoom out"');
+    expect(html).toContain('aria-label="Reset zoom and pan"');
     expect(html).not.toContain('foreignObject');
   });
 
