@@ -11,6 +11,11 @@ import {
 import { validateSequence } from '../src/compiler/validators/sequenceValidator';
 import { layoutSequenceDiagram } from '../src/renderer/layout/sequenceLayout';
 import {
+  SEQUENCE_ERROR_EXAMPLES,
+  SEQUENCE_EXAMPLES,
+  SEQUENCE_VALID_EXAMPLES,
+} from '../src/examples/sequenceExamples';
+import {
   EMPTY_HANDLER_OUTPUT,
   type DiagramIR,
   type DiagramKind,
@@ -957,5 +962,184 @@ describe('sequenceLayout (Task 4)', () => {
 
     expect(first).toEqual(second);
     expect(first).not.toBe(second);
+  });
+});
+
+function compileSequenceExample(source: string) {
+  const inputStream = CharStream.fromString(source);
+  const lexer = new DiagramDSLLexer(inputStream);
+  let lexerErrors = 0;
+  lexer.removeErrorListeners();
+  lexer.addErrorListener({
+    syntaxError: () => {
+      lexerErrors += 1;
+    },
+    reportAmbiguity: () => {},
+    reportAttemptingFullContext: () => {},
+    reportContextSensitivity: () => {},
+  });
+
+  const tokenStream = new CommonTokenStream(lexer);
+  const parser = new DiagramDSLParser(tokenStream);
+  parser.removeErrorListeners();
+  const tree = parser.program();
+  const syntaxErrors = parser.numberOfSyntaxErrors;
+
+  const ctx = createMockSequenceContext('sequence');
+  const outputs = tree.statement().map((stmt) => {
+    const seqStmt = stmt.sequenceStatement();
+    if (seqStmt) {
+      return handleSequenceStatement(ctx, seqStmt);
+    }
+    const dbDecl = stmt.databaseDecl();
+    if (dbDecl) {
+      return handleSequenceDatabaseDecl(ctx, dbDecl);
+    }
+    const trans = stmt.commonTransition();
+    if (trans) {
+      const ids = trans.ID();
+      const arrowText = trans.getText();
+      return ctx.handleTransition({
+        from: ids[0]?.getText() ?? '',
+        to: ids[1]?.getText() ?? '',
+        dashed: arrowText.includes('-->'),
+        label: trans.STRING(0)?.getText().slice(1, -1),
+        line: trans.start?.line ?? 1,
+        column: (trans.start?.column ?? 0) + 1,
+      });
+    }
+    const note = stmt.noteStatement();
+    if (note) {
+      const raw = note.getText();
+      const position: 'left of' | 'right of' | 'over' = raw.includes('over')
+        ? 'over'
+        : raw.includes('leftof')
+          ? 'left of'
+          : 'right of';
+      return ctx.handleNote({
+        position,
+        targets: note.ID().map((t) => t.getText()),
+        text: note.STRING().getText().slice(1, -1),
+        line: note.start?.line ?? 1,
+        column: (note.start?.column ?? 0) + 1,
+      });
+    }
+    return EMPTY_HANDLER_OUTPUT;
+  });
+
+  const merged = mergeHandlerOutputs(outputs);
+  const headerText = tree.diagramHeader().getText();
+  const ir: DiagramIR = {
+    diagramType: 'sequence',
+    title: 'SequenceExample',
+    direction: 'TB',
+    theme: 'default',
+    autonumber: headerText.includes('autonumber'),
+    nodes: merged.nodes,
+    edges: merged.edges,
+    groups: merged.groups,
+    sequenceItems: merged.sequenceItems,
+  };
+
+  const semanticDiagnostics = validateSequence({
+    diagramIR: ir,
+    symbolTable: merged.symbols,
+    logicFacts: merged.facts,
+  });
+
+  const allDiagnostics = [...merged.diagnostics, ...semanticDiagnostics];
+  const scene = layoutSequenceDiagram(ir);
+
+  return {
+    lexerErrors,
+    syntaxErrors,
+    parseTree: buildParseTree(tree, parser),
+    ir,
+    diagnostics: allDiagnostics,
+    scene,
+  };
+}
+
+describe('Sequence Examples End-to-End (Task 7)', () => {
+  it('exports valid presets and error/warning demo cases conforming to ExampleCase', () => {
+    expect(SEQUENCE_VALID_EXAMPLES.length).toBeGreaterThanOrEqual(2);
+    expect(SEQUENCE_ERROR_EXAMPLES.length).toBeGreaterThanOrEqual(3);
+    expect(SEQUENCE_EXAMPLES).toHaveLength(
+      SEQUENCE_VALID_EXAMPLES.length + SEQUENCE_ERROR_EXAMPLES.length,
+    );
+
+    const ids = new Set<string>();
+    for (const ex of SEQUENCE_EXAMPLES) {
+      expect(ex.diagramType).toBe('sequence');
+      expect(ex.id.length).toBeGreaterThan(0);
+      expect(ex.title.length).toBeGreaterThan(0);
+      expect(ex.description.length).toBeGreaterThan(0);
+      expect(ex.code.trim().length).toBeGreaterThan(0);
+      expect(ids.has(ex.id)).toBe(false);
+      ids.add(ex.id);
+    }
+  });
+
+  it('parses, validates (0 errors, 0 warnings), and lays out every valid Sequence preset cleanly', () => {
+    for (const ex of SEQUENCE_VALID_EXAMPLES) {
+      const res = compileSequenceExample(ex.code);
+      expect(res.lexerErrors).toBe(0);
+      expect(res.syntaxErrors).toBe(0);
+      expect(res.parseTree.name).toBe('program');
+      expect(res.diagnostics).toEqual([]);
+      expect((res.scene.lifelines ?? []).length).toBeGreaterThanOrEqual(2);
+      expect(res.scene.connectors.length).toBeGreaterThanOrEqual(1);
+    }
+
+    const payment = SEQUENCE_VALID_EXAMPLES.find((e) => e.id === 'sequence-payment-gateway');
+    expect(payment).toBeDefined();
+    const paymentRes = compileSequenceExample(payment!.code);
+    expect(paymentRes.ir.autonumber).toBe(true);
+    expect(paymentRes.scene.containers.some((c) => c.kind === 'alt')).toBe(true);
+    expect(paymentRes.scene.containers.some((c) => c.kind === 'par')).toBe(true);
+    expect(paymentRes.scene.shapes.some((s) => s.kind === 'note')).toBe(true);
+  });
+
+  it('triggers expected Rule 6 semantic errors and non-blocking warning on demo cases', () => {
+    const undeclared = SEQUENCE_ERROR_EXAMPLES.find(
+      (e) => e.id === 'sequence-error-undeclared',
+    );
+    expect(undeclared).toBeDefined();
+    const undeclaredRes = compileSequenceExample(undeclared!.code);
+    expect(undeclaredRes.lexerErrors).toBe(0);
+    expect(undeclaredRes.syntaxErrors).toBe(0);
+    expect(
+      undeclaredRes.diagnostics.some(
+        (d) => d.type === 'SEMANTIC' && d.severity === 'error' && /undeclared/i.test(d.message),
+      ),
+    ).toBe(true);
+
+    const depthZero = SEQUENCE_ERROR_EXAMPLES.find(
+      (e) => e.id === 'sequence-error-deactivate-depth-0',
+    );
+    expect(depthZero).toBeDefined();
+    const depthZeroRes = compileSequenceExample(depthZero!.code);
+    expect(depthZeroRes.lexerErrors).toBe(0);
+    expect(depthZeroRes.syntaxErrors).toBe(0);
+    expect(
+      depthZeroRes.diagnostics.some(
+        (d) => d.type === 'SEMANTIC' && d.severity === 'error' && /deactivate/i.test(d.message),
+      ),
+    ).toBe(true);
+
+    const unclosed = SEQUENCE_ERROR_EXAMPLES.find(
+      (e) => e.id === 'sequence-warning-unclosed-activation',
+    );
+    expect(unclosed).toBeDefined();
+    const unclosedRes = compileSequenceExample(unclosed!.code);
+    expect(unclosedRes.lexerErrors).toBe(0);
+    expect(unclosedRes.syntaxErrors).toBe(0);
+    expect(unclosedRes.diagnostics.filter((d) => d.severity === 'error')).toHaveLength(0);
+    expect(
+      unclosedRes.diagnostics.some(
+        (d) => d.type === 'SEMANTIC' && d.severity === 'warning',
+      ),
+    ).toBe(true);
+    expect((unclosedRes.scene.lifelines ?? []).length).toBeGreaterThanOrEqual(2);
   });
 });

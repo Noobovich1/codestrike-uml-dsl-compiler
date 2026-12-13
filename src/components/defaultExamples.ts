@@ -1,4 +1,8 @@
 import type { ExampleCase } from '../examples/types';
+import {
+  SEQUENCE_ERROR_EXAMPLES,
+  SEQUENCE_VALID_EXAMPLES,
+} from '../examples/sequenceExamples';
 
 export const DEFAULT_EXAMPLES: readonly ExampleCase[] = [
   {
@@ -105,60 +109,6 @@ export const DEFAULT_EXAMPLES: readonly ExampleCase[] = [
 
   Customer 1-N Order : "places"`,
   },
-  {
-    id: 'valid-sequence',
-    title: 'Sequence — Payment Gateway',
-    diagramType: 'sequence',
-    category: 'valid',
-    description: 'Sequence diagram with autonumber, alt/else, par/and, activations, and notes.',
-    code: `sequence "PaymentGateway" autonumber
-  actor Client "Web Client"
-  participant API "API Gateway"
-  database DB "Orders DB"
-
-  Client -> API : "POST /checkout"
-  activate API
-
-  alt "Approved"
-    API -> DB : "INSERT order"
-    activate DB
-    DB --> API : "order_id"
-    deactivate DB
-
-    par "Notify"
-      API -> Client : "200 OK"
-    and "Audit"
-      API -> DB : "INSERT audit_log"
-    end
-  else "Declined"
-    API --> Client : "402 Payment Required"
-  end
-
-  deactivate API
-  note over Client, API : "Encrypted over TLS 1.3"`,
-  },
-  {
-    id: 'error-sequence-deactivate',
-    title: 'Error Demo — Deactivate at Depth 0 (Rule 6)',
-    diagramType: 'sequence',
-    category: 'error',
-    description: 'Demonstrates semantic error when deactivating an inactive participant.',
-    code: `sequence "ActivationErrorDemo"
-  actor Client
-  participant API
-
-  Client -> API : "GET /status"
-  deactivate API`,
-  },
-  {
-    id: 'error-sequence-undeclared',
-    title: 'Error Demo — Undeclared Participant (Rule 6)',
-    diagramType: 'sequence',
-    category: 'error',
-    description: 'Demonstrates semantic error when referencing an undeclared participant.',
-    code: `sequence "UndeclaredParticipantDemo"
-  actor Client
-
-  Client -> GhostService : "ping"`,
-  },
+  SEQUENCE_VALID_EXAMPLES[0],
+  ...SEQUENCE_ERROR_EXAMPLES,
 ];
