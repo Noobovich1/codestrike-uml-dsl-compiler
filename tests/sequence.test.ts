@@ -9,6 +9,7 @@ import {
   mergeHandlerOutputs,
 } from '../src/compiler/handlers/sequenceHandler';
 import { validateSequence } from '../src/compiler/validators/sequenceValidator';
+import { layoutSequenceDiagram } from '../src/renderer/layout/sequenceLayout';
 import {
   EMPTY_HANDLER_OUTPUT,
   type DiagramIR,
@@ -688,5 +689,273 @@ describe('sequenceValidator — Rule 6 (Task 3)', () => {
     });
 
     expect(diagnostics).toEqual([]);
+  });
+});
+
+describe('sequenceLayout (Task 4)', () => {
+  it('computes ordered participant lifelines with strictly increasing X and preserved source metadata', () => {
+    const ir: DiagramIR = {
+      diagramType: 'sequence',
+      title: 'Participants',
+      direction: 'TB',
+      theme: 'dark',
+      nodes: [
+        { id: 'Client', label: 'Web Client', kind: 'actor', sourceLine: 2, sourceColumn: 1 },
+        { id: 'API', label: 'API Gateway', kind: 'participant', sourceLine: 3, sourceColumn: 1 },
+        { id: 'DB', label: 'Orders DB', kind: 'database', sourceLine: 4, sourceColumn: 1 },
+      ],
+      edges: [],
+      groups: [],
+      sequenceItems: [],
+    };
+
+    const scene = layoutSequenceDiagram(ir);
+
+    expect(scene.theme).toBe('dark');
+    expect(scene.width).toBeGreaterThan(0);
+    expect(scene.height).toBeGreaterThan(0);
+    expect(scene.lifelines).toHaveLength(3);
+
+    const lifelines = scene.lifelines ?? [];
+    expect(lifelines.map((l) => [l.participantId, l.role, l.label, l.sourceLine])).toEqual([
+      ['Client', 'actor', 'Web Client', 2],
+      ['API', 'participant', 'API Gateway', 3],
+      ['DB', 'database', 'Orders DB', 4],
+    ]);
+    expect(lifelines[0].x).toBeLessThan(lifelines[1].x);
+    expect(lifelines[1].x).toBeLessThan(lifelines[2].x);
+    expect(lifelines.every((l) => l.topY < l.bottomY)).toBe(true);
+  });
+
+  it('lays out solid, dashed, autonumbered, and self-message connectors sequentially in Y', () => {
+    const ir: DiagramIR = {
+      diagramType: 'sequence',
+      title: 'Messages',
+      direction: 'TB',
+      theme: 'default',
+      autonumber: true,
+      nodes: [
+        { id: 'Client', label: 'Client', kind: 'actor', sourceLine: 2, sourceColumn: 1 },
+        { id: 'API', label: 'API', kind: 'participant', sourceLine: 3, sourceColumn: 1 },
+      ],
+      edges: [],
+      groups: [],
+      sequenceItems: [
+        { kind: 'message', from: 'Client', to: 'API', label: 'POST /pay', dashed: false, sourceLine: 4, sourceColumn: 1 },
+        { kind: 'message', from: 'API', to: 'API', label: 'validate()', dashed: false, sourceLine: 5, sourceColumn: 1 },
+        { kind: 'message', from: 'API', to: 'Client', label: '200 OK', dashed: true, sourceLine: 6, sourceColumn: 1 },
+      ],
+    };
+
+    const scene = layoutSequenceDiagram(ir);
+
+    expect(scene.connectors).toHaveLength(3);
+    const [m1, m2, m3] = scene.connectors;
+
+    expect(m1.label).toBe('1. POST /pay');
+    expect(m1.dashed).toBe(false);
+    expect(m1.points).toHaveLength(2);
+    expect(m1.sourceLine).toBe(4);
+
+    expect(m2.label).toBe('2. validate()');
+    expect(m2.points).toHaveLength(4);
+    expect(m2.points[0].x).toBe(m2.points[3].x);
+    expect(m2.points[1].x).toBeGreaterThan(m2.points[0].x);
+    expect(m2.points[2].y).toBeGreaterThan(m2.points[0].y);
+    expect(m2.sourceLine).toBe(5);
+
+    expect(m3.label).toBe('3. 200 OK');
+    expect(m3.dashed).toBe(true);
+    expect(m3.sourceLine).toBe(6);
+
+    expect(m1.points[0].y).toBeLessThan(m2.points[0].y);
+    expect(m2.points[0].y).toBeLessThan(m3.points[0].y);
+  });
+
+  it('produces nested activation bars by depth and handles branch-aware and unclosed activations', () => {
+    const ir: DiagramIR = {
+      diagramType: 'sequence',
+      title: 'Activations',
+      direction: 'TB',
+      theme: 'default',
+      nodes: [
+        { id: 'Client', label: 'Client', kind: 'actor', sourceLine: 2, sourceColumn: 1 },
+        { id: 'API', label: 'API', kind: 'participant', sourceLine: 3, sourceColumn: 1 },
+      ],
+      edges: [],
+      groups: [],
+      sequenceItems: [
+        { kind: 'activate', participant: 'API', sourceLine: 4, sourceColumn: 1 },
+        { kind: 'message', from: 'Client', to: 'API', label: 'Req', dashed: false, sourceLine: 5, sourceColumn: 1 },
+        { kind: 'activate', participant: 'API', sourceLine: 6, sourceColumn: 1 },
+        { kind: 'message', from: 'API', to: 'API', label: 'Inner', dashed: false, sourceLine: 7, sourceColumn: 1 },
+        { kind: 'deactivate', participant: 'API', sourceLine: 8, sourceColumn: 1 },
+        { kind: 'deactivate', participant: 'API', sourceLine: 9, sourceColumn: 1 },
+        { kind: 'activate', participant: 'Client', sourceLine: 10, sourceColumn: 1 },
+      ],
+    };
+
+    const scene = layoutSequenceDiagram(ir);
+    const api = scene.lifelines?.find((l) => l.participantId === 'API');
+    const client = scene.lifelines?.find((l) => l.participantId === 'Client');
+
+    expect(api?.activations).toHaveLength(2);
+    const depths = api?.activations.map((a) => a.depth).sort();
+    expect(depths).toEqual([1, 2]);
+    expect(api?.activations.every((a) => a.startY < a.endY)).toBe(true);
+
+    expect(client?.activations).toHaveLength(1);
+    expect(client?.activations[0].depth).toBe(1);
+    expect(client?.activations[0].endY).toBe(client?.bottomY);
+    expect(client?.activations[0].sourceLine).toBe(10);
+  });
+
+  it('positions left of, right of, and multi-lifeline over note boxes without negative X clipping', () => {
+    const ir: DiagramIR = {
+      diagramType: 'sequence',
+      title: 'Notes',
+      direction: 'TB',
+      theme: 'default',
+      nodes: [
+        { id: 'A', label: 'Alpha', kind: 'actor', sourceLine: 2, sourceColumn: 1 },
+        { id: 'B', label: 'Beta', kind: 'participant', sourceLine: 3, sourceColumn: 1 },
+        { id: 'C', label: 'Gamma', kind: 'database', sourceLine: 4, sourceColumn: 1 },
+      ],
+      edges: [],
+      groups: [],
+      sequenceItems: [
+        { kind: 'note', position: 'left of', targets: ['A'], text: 'Left note on first lifeline', sourceLine: 5, sourceColumn: 1 },
+        { kind: 'note', position: 'right of', targets: ['C'], text: 'Right note', sourceLine: 6, sourceColumn: 1 },
+        { kind: 'note', position: 'over', targets: ['A', 'C'], text: 'Spans A to C', sourceLine: 7, sourceColumn: 1 },
+      ],
+    };
+
+    const scene = layoutSequenceDiagram(ir);
+    const lifelines = scene.lifelines ?? [];
+    const [a, , c] = lifelines;
+    const [leftNote, rightNote, overNote] = scene.shapes;
+
+    expect(scene.shapes).toHaveLength(3);
+    expect(leftNote.kind).toBe('note');
+    expect(leftNote.x).toBeGreaterThanOrEqual(0);
+    expect(leftNote.x + leftNote.width).toBeLessThan(a.x);
+    expect(leftNote.sourceLine).toBe(5);
+
+    expect(rightNote.x).toBeGreaterThan(c.x);
+    expect(rightNote.sourceLine).toBe(6);
+
+    expect(overNote.x).toBeLessThan(a.x);
+    expect(overNote.x + overNote.width).toBeGreaterThan(c.x);
+    expect(overNote.sourceLine).toBe(7);
+
+    expect(scene.width).toBeGreaterThan(rightNote.x + rightNote.width);
+  });
+
+  it('lays out nested alt/else and par/and fragment containers with dividers and enclosing bounds', () => {
+    const ir: DiagramIR = {
+      diagramType: 'sequence',
+      title: 'Nested Fragments',
+      direction: 'TB',
+      theme: 'forest',
+      nodes: [
+        { id: 'Client', label: 'Client', kind: 'actor', sourceLine: 2, sourceColumn: 1 },
+        { id: 'API', label: 'API', kind: 'participant', sourceLine: 3, sourceColumn: 1 },
+        { id: 'DB', label: 'DB', kind: 'database', sourceLine: 4, sourceColumn: 1 },
+      ],
+      edges: [],
+      groups: [],
+      sequenceItems: [
+        {
+          kind: 'fragment',
+          operator: 'alt',
+          sourceLine: 5,
+          sourceColumn: 1,
+          branches: [
+            {
+              label: 'Approved',
+              items: [
+                { kind: 'activate', participant: 'API', sourceLine: 6, sourceColumn: 3 },
+                { kind: 'message', from: 'Client', to: 'API', label: 'Pay', dashed: false, sourceLine: 7, sourceColumn: 3 },
+                {
+                  kind: 'fragment',
+                  operator: 'par',
+                  sourceLine: 8,
+                  sourceColumn: 3,
+                  branches: [
+                    {
+                      label: 'Persist',
+                      items: [{ kind: 'message', from: 'API', to: 'DB', label: 'INSERT', dashed: false, sourceLine: 9, sourceColumn: 5 }],
+                    },
+                    {
+                      label: 'Audit',
+                      items: [{ kind: 'note', position: 'right of', targets: ['DB'], text: 'Log', sourceLine: 11, sourceColumn: 5 }],
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              label: 'Declined',
+              items: [
+                { kind: 'activate', participant: 'API', sourceLine: 14, sourceColumn: 3 },
+                { kind: 'message', from: 'API', to: 'Client', label: '402', dashed: true, sourceLine: 15, sourceColumn: 3 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const scene = layoutSequenceDiagram(ir);
+
+    expect(scene.containers).toHaveLength(2);
+    const [altFrame, parFrame] = scene.containers;
+
+    expect(altFrame.kind).toBe('alt');
+    expect(altFrame.label).toBe('Approved');
+    expect(altFrame.sourceLine).toBe(5);
+    expect(altFrame.dividers).toHaveLength(1);
+    expect(altFrame.dividers?.[0].label).toBe('Declined');
+
+    expect(parFrame.kind).toBe('par');
+    expect(parFrame.label).toBe('Persist');
+    expect(parFrame.sourceLine).toBe(8);
+    expect(parFrame.dividers).toHaveLength(1);
+    expect(parFrame.dividers?.[0].label).toBe('Audit');
+
+    // Outer alt frame strictly encloses nested par frame
+    expect(altFrame.x).toBeLessThan(parFrame.x);
+    expect(altFrame.x + altFrame.width).toBeGreaterThan(parFrame.x + parFrame.width);
+    expect(altFrame.y).toBeLessThan(parFrame.y);
+    expect(altFrame.y + altFrame.height).toBeGreaterThan(parFrame.y + parFrame.height);
+
+    // Branch-aware activations inside alt/else did not double-count to depth 2
+    const api = scene.lifelines?.find((l) => l.participantId === 'API');
+    expect(api?.activations).toHaveLength(2);
+    expect(api?.activations.every((a) => a.depth === 1)).toBe(true);
+  });
+
+  it('is pure and deterministic across repeated invocations', () => {
+    const ir: DiagramIR = {
+      diagramType: 'sequence',
+      title: 'Pure',
+      direction: 'TB',
+      theme: 'default',
+      nodes: [
+        { id: 'A', label: 'A', kind: 'actor', sourceLine: 2, sourceColumn: 1 },
+        { id: 'B', label: 'B', kind: 'participant', sourceLine: 3, sourceColumn: 1 },
+      ],
+      edges: [],
+      groups: [],
+      sequenceItems: [
+        { kind: 'message', from: 'A', to: 'B', label: 'Hi', dashed: false, sourceLine: 4, sourceColumn: 1 },
+      ],
+    };
+
+    const first = layoutSequenceDiagram(ir);
+    const second = layoutSequenceDiagram(ir);
+
+    expect(first).toEqual(second);
+    expect(first).not.toBe(second);
   });
 });
