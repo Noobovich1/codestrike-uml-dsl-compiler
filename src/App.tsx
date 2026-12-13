@@ -1,276 +1,153 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import Editor, { type OnMount } from '@monaco-editor/react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { compileDSL } from './compiler/core/compiler';
 import type { CompilationResult } from './compiler/core/ast';
+import { DEFAULT_EXAMPLES } from './components/defaultExamples';
+import { DiagnosticsAndSymbols } from './components/DiagnosticsAndSymbols';
+import { EditorPanel, type EditorJumpTarget } from './components/EditorPanel';
+import { Navbar } from './components/Navbar';
+import { ParseTreeViewer } from './components/ParseTreeViewer';
+import type { ExampleCase } from './examples/types';
+import { getThemePalette } from './renderer/shapes';
+import { SvgDiagramCanvas } from './renderer/SvgDiagramCanvas';
+import { downloadSvg, exportSvgToPng } from './renderer/svgExport';
 
-const EXAMPLES: Record<string, string> = {
-  state: `// 1. STATE MACHINE (with Guards, Actions & Composite States)
-diagram state "OrderLifecycle" {
-    @direction TB
-
-    state Idle as "Idle / Cart" [initial]
-    state Paid {
-        entry / "chargeCard()"
-        exit / "logTransaction()"
-    }
-    composite state Fulfillment {
-        state Packing
-        state Shipped
-        Packing -> Shipped : "dispatch"
-    }
-    state Cancelled [final]
-
-    Idle -> Paid [total > 0 && verified == true] : "checkout" / "sendReceipt()"
-    Idle -> Cancelled : "cancelOrder"
-    Paid -> Fulfillment : "startFulfillment"
-}`,
-
-  flowchart: `// 2. FLOWCHART (with Subgraphs, Shapes & Structured Branching)
-diagram flowchart "AuthenticationFlow" {
-    @direction TB
-
-    node Start [terminal] "User Opens App"
-    subgraph AuthService "Authentication Service" {
-        node Input [io] "Enter Credentials"
-        node CheckDB [database] "Query User DB"
-        node IsValid [decision] "Valid Password?"
-    }
-    node Dashboard [process] "Load Dashboard"
-    node Lockout [terminal] "Account Warning"
-
-    Start -> Input
-    Input -> CheckDB : "POST /login"
-    CheckDB -> IsValid
-
-    branch IsValid {
-        yes -> Dashboard : "200 OK"
-        no  -> Lockout   : "401 Unauthorized"
-    }
-}`,
-
-  class: `// 3. UML CLASS DIAGRAM (with Inheritance, Interfaces, Generics & Multiplicities)
-diagram class "ECommerceDomain" {
-    interface Auditable {
-        + getCreatedAt() : String
-    }
-
-    abstract class BaseUser implements Auditable {
-        # String id
-        + String email
-        + login(String password) : Boolean
-    }
-
-    class Customer extends BaseUser {
-        + List<Order> orders
-        + placeOrder() : Void
-    }
-
-    class Order {
-        + int orderId
-        + float totalAmount
-    }
-
-    enum OrderStatus {
-        PENDING, PAID, SHIPPED
-    }
-
-    Customer "1" *-- "0..*" Order : "places"
-    Order --> OrderStatus : "has"
-}`,
-
-  er: `// 4. ENTITY-RELATIONSHIP (ER) DIAGRAM (with PK, FK & Cardinalities)
-diagram er "StoreDatabaseSchema" {
-    entity Customer {
-        int id [pk, auto] "Primary Key"
-        varchar(100) email [unique, notnull]
-        string full_name
-    }
-
-    entity Order {
-        int id [pk]
-        int customer_id [fk -> Customer.id]
-        float total_price
-    }
-
-    entity Product {
-        int id [pk]
-        string title
-        float price
-    }
-
-    Customer ||--o{ Order : "places"
-    Order }o--o{ Product : "contains"
-}`,
-
-  sequence: `// 5. SEQUENCE DIAGRAM (with Alt/Else, Loop, Activations & Autonumber)
-diagram sequence "PaymentGateway" {
-    @autonumber
-
-    actor Client as "Web Client"
-    participant API as "API Gateway"
-    database DB as "Orders DB"
-
-    Client -> API : "POST /checkout"
-    activate API
-    API -> DB : "INSERT Order"
-    DB --> API : "order_id"
-
-    alt "Payment Approved" {
-        API --> Client : "200 OK (Receipt)"
-    } else "Payment Declined" {
-        API --> Client : "402 Payment Required"
-    }
-
-    deactivate API
-}`,
-};
+type RightPanelTab = 'diagram' | 'parsetree' | 'ir';
 
 export default function App() {
-  const [activePreset, setActivePreset] = useState<string>('state');
-  const [code, setCode] = useState<string>(EXAMPLES.state);
-  const [rightTab, setRightTab] = useState<'diagram' | 'parsetree' | 'ir'>('diagram');
+  const initialExample = DEFAULT_EXAMPLES[4] ?? DEFAULT_EXAMPLES[0];
+  const [activeExampleId, setActiveExampleId] = useState<string>(initialExample.id);
+  const [code, setCode] = useState<string>(initialExample.code);
+  const [rightTab, setRightTab] = useState<RightPanelTab>('diagram');
+  const [jumpTarget, setJumpTarget] = useState<EditorJumpTarget | null>(null);
+
+  const svgRef = useRef<SVGSVGElement | null>(null);
 
   const result: CompilationResult = useMemo(() => compileDSL(code), [code]);
 
-  const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
-  const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
+  const handleSelectExample = useCallback((example: ExampleCase) => {
+    setActiveExampleId(example.id);
+    setCode(example.code);
+  }, []);
 
-  useEffect(() => {
-    if (editorRef.current && monacoRef.current) {
-      const model = editorRef.current.getModel();
-      if (model) {
-        const markers = result.diagnostics.map((err) => ({
-          startLineNumber: err.line,
-          startColumn: err.column,
-          endLineNumber: err.line,
-          endColumn: err.endColumn ?? err.column + 10,
-          message: `[${err.type}] ${err.message}`,
-          severity:
-            err.severity === 'warning'
-              ? monacoRef.current!.MarkerSeverity.Warning
-              : monacoRef.current!.MarkerSeverity.Error,
-        }));
-        monacoRef.current.editor.setModelMarkers(model, 'dsl-compiler', markers);
-      }
+  const handleJumpToLine = useCallback((line: number, column?: number) => {
+    setJumpTarget((prev) => ({
+      line,
+      column,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+  }, []);
+
+  const exportBaseName = useMemo(() => {
+    const raw = result.diagramIR?.title || result.diagramType || 'diagram';
+    return raw.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-');
+  }, [result.diagramIR?.title, result.diagramType]);
+
+  const canExport = Boolean(result.success && result.sceneGraph && rightTab === 'diagram');
+
+  const handleExportSvg = useCallback(() => {
+    const scene = result.sceneGraph;
+    if (!svgRef.current || !scene) {
+      return;
     }
-  }, [result]);
+    const palette = getThemePalette(scene.theme);
+    downloadSvg(svgRef.current, {
+      width: scene.width,
+      height: scene.height,
+      backgroundColor: palette.canvasBg,
+      filename: `${exportBaseName}.svg`,
+    });
+  }, [exportBaseName, result.sceneGraph]);
 
-  const handleEditorDidMount: OnMount = (editor, monaco) => {
-    editorRef.current = editor;
-    monacoRef.current = monaco;
-  };
-
-  const loadPreset = (key: string) => {
-    setActivePreset(key);
-    setCode(EXAMPLES[key]);
-  };
-
-  const errorCount = result.diagnostics.filter((d) => d.severity === 'error').length;
+  const handleExportPng = useCallback(() => {
+    const scene = result.sceneGraph;
+    if (!svgRef.current || !scene) {
+      return;
+    }
+    const palette = getThemePalette(scene.theme);
+    void exportSvgToPng(svgRef.current, {
+      width: scene.width,
+      height: scene.height,
+      scale: 2,
+      backgroundColor: palette.canvasBg,
+      filename: `${exportBaseName}.png`,
+    });
+  }, [exportBaseName, result.sceneGraph]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', fontFamily: 'Inter, system-ui, sans-serif', background: '#0f172a', color: '#f8fafc' }}>
-      {/* Top Navbar with 5 Diagram Presets */}
-      <header style={{ padding: '10px 20px', background: '#1e293b', borderBottom: '1px solid #334155', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{ fontWeight: 800, fontSize: '17px', color: '#38bdf8' }}>
-            UML-DSL Compiler
-          </div>
-          <div style={{ display: 'flex', gap: '6px' }}>
-            {(['state', 'flowchart', 'class', 'er', 'sequence'] as const).map((type) => (
-              <button
-                key={type}
-                onClick={() => loadPreset(type)}
-                style={{
-                  padding: '6px 12px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  textTransform: 'uppercase',
-                  borderRadius: '6px',
-                  border: '1px solid #475569',
-                  cursor: 'pointer',
-                  background: activePreset === type ? '#0284c7' : '#334155',
-                  color: '#f8fafc',
-                }}
-              >
-                {type}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{ fontSize: '13px', fontWeight: 600, padding: '5px 12px', borderRadius: '999px', background: result.success ? '#065f46' : '#7f1d1d' }}>
-            {result.success ? '✓ Compiled Cleanly' : `✗ ${errorCount} Error(s)`}
-          </div>
-        </div>
-      </header>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100vh',
+        fontFamily: 'Inter, system-ui, sans-serif',
+        background: '#0f172a',
+        color: '#f8fafc',
+      }}
+    >
+      <Navbar
+        examples={DEFAULT_EXAMPLES}
+        activeExampleId={activeExampleId}
+        onSelectExample={handleSelectExample}
+        result={result}
+        onExportSvg={handleExportSvg}
+        onExportPng={handleExportPng}
+        canExport={canExport}
+      />
 
       {/* Main Split Workspace */}
-      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-        {/* Left Side: Monaco Editor + Diagnostics + Symbol Table */}
-        <div style={{ width: '50%', display: 'flex', flexDirection: 'column', borderRight: '1px solid #334155' }}>
-          <div style={{ flex: 1 }}>
-            <Editor
-              height="100%"
-              defaultLanguage="java"
-              theme="vs-dark"
-              value={code}
-              onChange={(val) => setCode(val || '')}
-              onMount={handleEditorDidMount}
-              options={{ fontSize: 13.5, minimap: { enabled: false }, scrollBeyondLastLine: false }}
-            />
-          </div>
-
-          {/* Bottom Compiler Diagnostics & Symbol Table */}
-          <div style={{ height: '210px', background: '#1e293b', borderTop: '1px solid #334155', display: 'flex' }}>
-            <div style={{ flex: 1, padding: '12px', overflowY: 'auto', borderRight: '1px solid #334155' }}>
-              <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: '#94a3b8', marginBottom: '8px' }}>
-                Compiler Diagnostics ({result.diagnostics.length})
-              </div>
-              {result.diagnostics.length === 0 ? (
-                <div style={{ color: '#4ade80', fontSize: '13px' }}>✓ Lexical, Syntax, and Semantic checks passed.</div>
-              ) : (
-                result.diagnostics.map((err, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      color: err.severity === 'warning' ? '#fbbf24' : '#f87171',
-                      fontSize: '12.5px',
-                      marginBottom: '6px',
-                      fontFamily: 'monospace',
-                    }}
-                  >
-                    [{err.type}:{err.severity.toUpperCase()}] Ln {err.line}, Col {err.column}: {err.message}
-                  </div>
-                ))
-              )}
-            </div>
-
-            <div style={{ width: '45%', padding: '12px', overflowY: 'auto' }}>
-              <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: '#94a3b8', marginBottom: '8px' }}>
-                Symbol Table ({result.symbolTable.length} Entries)
-              </div>
-              {result.symbolTable.map((sym, i) => (
-                <div key={i} style={{ fontSize: '12px', fontFamily: 'monospace', color: '#38bdf8', marginBottom: '4px' }}>
-                  <strong>{sym.name}</strong> <span style={{ color: '#cbd5e1' }}>[{sym.kind}]</span>{' '}
-                  <span style={{ color: '#64748b' }}>(scope: {sym.scope}, ln {sym.line})</span>
-                </div>
-              ))}
-            </div>
-          </div>
+      <div style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+        {/* Left Pane: Monaco DSL Editor + Diagnostics / Symbols / Logic Facts / IR */}
+        <div
+          style={{
+            width: '50%',
+            display: 'flex',
+            flexDirection: 'column',
+            borderRight: '1px solid #334155',
+            minHeight: 0,
+          }}
+        >
+          <EditorPanel
+            value={code}
+            onChange={setCode}
+            diagnostics={result.diagnostics}
+            jumpTarget={jumpTarget}
+          />
+          <DiagnosticsAndSymbols
+            result={result}
+            onJumpToLine={handleJumpToLine}
+          />
         </div>
 
-        {/* Right Side: Live Diagram / Parse Tree / Target IR Tabs */}
-        <div style={{ width: '50%', display: 'flex', flexDirection: 'column', background: '#f8fafc', color: '#0f172a' }}>
-          {/* Right Panel Tabs */}
-          <div style={{ display: 'flex', gap: '4px', padding: '8px 16px', background: '#e2e8f0', borderBottom: '1px solid #cbd5e1' }}>
-            {([
-              ['diagram', 'Rendered Diagram (SVG)'],
-              ['parsetree', 'ANTLR Parse Tree (AST)'],
-              ['ir', 'Diagram IR (JSON)'],
-            ] as const).map(([key, label]) => (
+        {/* Right Pane: Live SVG Canvas / Parse Tree / Diagram IR */}
+        <div
+          style={{
+            width: '50%',
+            display: 'flex',
+            flexDirection: 'column',
+            background: '#f8fafc',
+            color: '#0f172a',
+            minHeight: 0,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              gap: '4px',
+              padding: '8px 16px',
+              background: '#e2e8f0',
+              borderBottom: '1px solid #cbd5e1',
+            }}
+          >
+            {(
+              [
+                ['diagram', 'Rendered Diagram (SVG)'],
+                ['parsetree', 'ANTLR Parse Tree (AST)'],
+                ['ir', 'Diagram IR (JSON)'],
+              ] as const
+            ).map(([key, label]) => (
               <button
                 key={key}
+                type="button"
                 onClick={() => setRightTab(key)}
                 style={{
                   padding: '6px 12px',
@@ -288,27 +165,47 @@ export default function App() {
             ))}
           </div>
 
-          {/* Tab Content */}
-          <div style={{ flex: 1, overflow: 'auto', padding: '20px', display: 'flex', alignItems: rightTab === 'diagram' ? 'center' : 'flex-start', justifyContent: rightTab === 'diagram' ? 'center' : 'flex-start' }}>
+          <div
+            style={{
+              flex: 1,
+              minHeight: 0,
+              overflow: rightTab === 'diagram' ? 'hidden' : 'auto',
+              padding: rightTab === 'diagram' ? 0 : '16px',
+            }}
+          >
             {rightTab === 'diagram' && (
-              result.success ? (
-                <div style={{ color: '#475569', textAlign: 'center', fontSize: '13.5px' }}>
-                  Native SVG Renderer will be wired in feature branches. Inspect <strong>Diagram IR (JSON)</strong> tab for compiler output.
-                </div>
-              ) : (
-                <div style={{ color: '#64748b' }}>Fix compiler errors to render diagram</div>
-              )
+              <SvgDiagramCanvas
+                result={result}
+                onSelectLine={handleJumpToLine}
+                exportFileName={exportBaseName}
+                svgRef={svgRef}
+              />
             )}
 
             {rightTab === 'parsetree' && (
-              <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'monospace', fontSize: '12.5px', color: '#0f172a', background: '#f1f5f9', padding: '16px', borderRadius: '8px', width: '100%' }}>
-                {result.parseTreeRoot?.text ?? JSON.stringify(result.parseTreeRoot, null, 2)}
-              </pre>
+              <ParseTreeViewer
+                root={result.parseTreeRoot}
+                onJumpToLine={handleJumpToLine}
+              />
             )}
 
             {rightTab === 'ir' && (
-              <pre style={{ margin: 0, fontFamily: 'monospace', fontSize: '13px', color: '#0f172a', background: '#f1f5f9', padding: '16px', borderRadius: '8px', width: '100%' }}>
-                {JSON.stringify(result.diagramIR, null, 2)}
+              <pre
+                style={{
+                  margin: 0,
+                  fontFamily: 'monospace',
+                  fontSize: '12.5px',
+                  color: '#0f172a',
+                  background: '#f1f5f9',
+                  padding: '16px',
+                  borderRadius: '8px',
+                  width: '100%',
+                  boxSizing: 'border-box',
+                }}
+              >
+                {result.diagramIR
+                  ? JSON.stringify(result.diagramIR, null, 2)
+                  : 'No Diagram IR generated.'}
               </pre>
             )}
           </div>
