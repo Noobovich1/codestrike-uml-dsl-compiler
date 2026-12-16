@@ -43,22 +43,22 @@ Every diagram opens with a compact header (`top to bottom` / `TB` | `left to rig
 
 Merge one green baseline commit on `main` (passing `npm run build` and `npm test`) before creating feature branches so all 3 members compile and test independently:
 
-1. **Remove Mermaid, Fix Tooling & Add CLI Test Runner (`package.json`, `tsconfig.app.json`)**
-   - Remove `"mermaid"` from `dependencies`.
-   - Change `"lint"` from `"eslint ."` to `"oxlint"`.
-   - Add `"test"` script (`vitest run` or Node 24 `node --experimental-strip-types --test`) so LP inference, semantic rules, and layout engines can be unit-tested on CLI without waiting for UI integration.
-   - Respect `tsconfig.app.json` (`"erasableSyntaxOnly": true`, `"verbatimModuleSyntax": true`): avoid TS `enum` and `constructor(private x: T)`, and use `import type` for type-only imports.
-2. **Lock Immutable Compiler, IR, Scene Graph & Example Contracts (`src/compiler/core/ast.ts`, `src/renderer/sceneTypes.ts`, `src/examples/types.ts`)**
-   - **`CompilerDiagnostic`:** `readonly type: 'LEXICAL' | 'SYNTAX' | 'SEMANTIC'`, `readonly severity: 'error' | 'warning'`, `readonly line: number`, `readonly column: number`, `readonly endColumn?: number`, `readonly message: string`.
-   - **`SymbolEntry`:** `readonly name: string`, `readonly kind: string`, `readonly scope: string`, `readonly line: number`, `readonly column: number`, `readonly metadata?: Readonly<Record<string, unknown>>`.
-   - **`LogicFact`:** `readonly predicate: string`, `readonly args: readonly string[]`, `readonly line?: number`, `readonly column?: number`.
-   - **`DiagramIR` (Replaces Mermaid string):** Immutable typed IR (`diagramType`, `title`, `direction`, `theme`, `autonumber?`, `readonly nodes: readonly IRNode[]`, `readonly edges: readonly IREdge[]`, `readonly groups: readonly IRGroup[]`, `readonly sequenceItems?: readonly IRSequenceItem[]`, each carrying `sourceLine`/`sourceColumn`).
-   - **`SceneGraph` (`src/renderer/sceneTypes.ts`):** Positioned layout output (`width`, `height`, `theme`, `readonly shapes`, `readonly connectors`, `readonly containers`, `readonly lifelines?`, each preserving `sourceLine` for click-to-code).
-   - **`CompilationResult`:** `readonly success: boolean` (`diagnostics.every(d => d.severity !== 'error')`), `readonly diagramType`, `readonly diagramIR?`, `readonly sceneGraph?`, `readonly parseTreeRoot?`, `readonly diagnostics`, `readonly symbolTable`, `readonly logicFacts`.
-   - **Pure Handler & Validator Contracts:** Define `HandlerOutput` (`nodes`, `edges`, `groups`, `sequenceItems`, `symbols`, `diagnostics`, `facts`), `HandlerContext` (including shared pure helpers for `transition` and `note`), and `ValidatorFn`.
-   - **Stubs for Cross-Branch Imports:** Commit typed interfaces/minimal stubs for `src/compiler/fp/combinators.ts` and `src/compiler/logic/logicEngine.ts`, plus `src/examples/types.ts` (`ExampleCase`), and update `compiler.ts`/`App.tsx` minimally so `main` stays green.
-3. **Lock Baseline Human-Friendly `.g4` Modules & `src/generated/` (Milestone 0.5 — Led by Anh Thế)**
-   - Generate and commit the initial 8 modular `.g4` grammars and `src/generated/` onto `main` before Anh Đình and Anh Gia implement handlers so all ANTLR context types (`WhenBranchContext`, `AndBranchContext`, `NoteStatementContext`, etc.) exist on every branch from Day 1.
+- [x] **1. Remove Mermaid, Fix Tooling & Add CLI Test Runner (`package.json`, `tsconfig.app.json`)**
+  - [x] Remove `"mermaid"` from `dependencies`.
+  - [x] Change `"lint"` from `"eslint ."` to `"oxlint"`.
+  - [x] Add `"test"` script (`vitest run` or Node 24 `node --experimental-strip-types --test`) so LP inference, semantic rules, and layout engines can be unit-tested on CLI without waiting for UI integration.
+  - [x] Respect `tsconfig.app.json` (`"erasableSyntaxOnly": true`, `"verbatimModuleSyntax": true`): avoid TS `enum` and `constructor(private x: T)`, and use `import type` for type-only imports.
+- [x] **2. Lock Immutable Compiler, IR, Scene Graph & Example Contracts (`src/compiler/core/ast.ts`, `src/renderer/sceneTypes.ts`, `src/examples/types.ts`)**
+  - [x] **`CompilerDiagnostic`:** `readonly type: 'LEXICAL' | 'SYNTAX' | 'SEMANTIC'`, `readonly severity: 'error' | 'warning'`, `readonly line: number`, `readonly column: number`, `readonly endColumn?: number`, `readonly message: string`.
+  - [x] **`SymbolEntry`:** `readonly name: string`, `readonly kind: string`, `readonly scope: string`, `readonly line: number`, `readonly column: number`, `readonly metadata?: Readonly<Record<string, unknown>>`.
+  - [x] **`LogicFact`:** `readonly predicate: string`, `readonly args: readonly string[]`, `readonly line?: number`, `readonly column?: number`.
+  - [x] **`DiagramIR` (Replaces Mermaid string):** Immutable typed IR (`diagramType`, `title`, `direction`, `theme`, `autonumber?`, `readonly nodes: readonly IRNode[]`, `readonly edges: readonly IREdge[]`, `readonly groups: readonly IRGroup[]`, `readonly sequenceItems?: readonly IRSequenceItem[]`, each carrying `sourceLine`/`sourceColumn`).
+  - [x] **`SceneGraph` (`src/renderer/sceneTypes.ts`):** Positioned layout output (`width`, `height`, `theme`, `readonly shapes`, `readonly connectors`, `readonly containers`, `readonly lifelines?`, each preserving `sourceLine` for click-to-code).
+  - [x] **`CompilationResult`:** `readonly success: boolean` (`diagnostics.every(d => d.severity !== 'error')`), `readonly diagramType`, `readonly diagramIR?`, `readonly sceneGraph?`, `readonly parseTreeRoot?`, `readonly diagnostics`, `readonly symbolTable`, `readonly logicFacts`.
+  - [x] **Pure Handler & Validator Contracts:** Define `HandlerOutput` (`nodes`, `edges`, `groups`, `sequenceItems`, `symbols`, `diagnostics`, `facts`), `HandlerContext` (including shared pure helpers for `transition` and `note`), and `ValidatorFn`.
+  - [x] **Stubs for Cross-Branch Imports:** Commit typed interfaces/minimal stubs for `src/compiler/fp/combinators.ts` and `src/compiler/logic/logicEngine.ts`, plus `src/examples/types.ts` (`ExampleCase`), and update `compiler.ts`/`App.tsx` minimally so `main` stays green.
+- [x] **3. Lock Baseline Human-Friendly `.g4` Modules & `src/generated/` (Milestone 0.5 — Led by Anh Thế)**
+  - [x] Generate and commit the initial 8 modular `.g4` grammars and `src/generated/` onto `main` before Anh Đình and Anh Gia implement handlers so all ANTLR context types (`WhenBranchContext`, `AndBranchContext`, `NoteStatementContext`, etc.) exist on every branch from Day 1.
 
 ---
 
@@ -84,37 +84,37 @@ Merge one green baseline commit on `main` (passing `npm run build` and `npm test
   - `tests/graph.test.ts`
 
 ### A. Modularize Human-Friendly Grammar into 8 `.g4` Files (`src/grammar/`, `src/generated/`)
-- **ANTLR4 Import Rule (Critical):** Declare sub-modules using `grammar <ModuleName>;` (NOT `parser grammar`, which fails with `error(126)` on inline `'literal'` tokens). Import all 7 modules + `CommonLexer.g4` in `DiagramDSL.g4`, remove duplicated lexer rules, run `npm run antlr`, and commit `src/generated/`.
+- [x] **ANTLR4 Import Rule (Critical):** Declare sub-modules using `grammar <ModuleName>;` (NOT `parser grammar`, which fails with `error(126)` on inline `'literal'` tokens). Import all 7 modules + `CommonLexer.g4` in `DiagramDSL.g4`, remove duplicated lexer rules, run `npm run antlr`, and commit `src/generated/`.
 - **8 Grammar Modules:**
-  1. `CommonLexer.g4`: Shared tokens (`BOOL_LIT`, `ID`, `INT_LIT`, `FLOAT_LIT`, `STRING`, `WS`, `LINE_COMMENT`, `BLOCK_COMMENT`).
-  2. `ExpressionRules.g4`: Natural guard expressions (`or`, `and`, `not`, `==`, `!=`, `<`, `<=`, `>`, `>=`, arithmetic, parens, `literal`, `qualifiedName`) and `typeRef` (`List<Order>`, `T[]`, `varchar(100)`).
-  3. `StateRules.g4`: `stateDecl` (`initial`/`final` prefix, optional `"Alias"`, `entry`/`exit`/`do` ... `end`), `compositeDecl` (`composite ID ... end`), `pseudoDecl` (`history`/`choice`/`fork`/`join`), `stateInnerStatement` (including `noteStatement`).
-  4. `FlowchartRules.g4`: `nodeDecl` (`start`, `stop`, `step`, `decide`, `input`, `database`, `subroutine`, `circle` + optional `style fill "...", stroke "...", color "..."`), `groupDecl` (`group Name "Label" ... end`), `flowEdge` (`ID -> ID` and `ID -[branch]-> ID` + optional `: "label"`).
-  5. `ClassRules.g4`: `packageDecl` (`package ... end`), `classDecl` (`abstract? class Name (<T>)? (extends P)? (implements ...)? ... end`), `interfaceDecl` (`interface Name (extends ...)? ... end`), `enumDecl` (`enum Name: A, B, C`), `classMember` (`public`/`private`/`protected`/`package`/`+`/`-`/`#`/`~` + `name: Type` or `name(...): Type`), `classRelation` (`contains`, `aggregates`, `associates`, `depends`, `extends`, `implements`).
-  6. `ErRules.g4`: `entityDecl` (`entity Name ("Alias")? ... end`), `erAttribute` (`name: typeRef constraint* comment?`), `erConstraint` (`primary`, `ref Entity.attr`, `unique`, `required`, `auto`, `default literal`), `erRelation` (`1-1`, `1-N`, `1-0..N`, `N-M`).
-  7. `SequenceRules.g4`: `participantDecl` (`actor`/`participant`/`boundary`/`control`/`database` + optional `"Alias"`), `activationStmt` (`activate`/`deactivate`), `loopBlock`, `optBlock`, `altBlock` + `elseBranch`, `parBlock` + separate **`andBranch`** rule (preventing overwrite bug), `sequenceInnerStatement` (including nested `parBlock` and `noteStatement`), all closed with `end`.
-  8. `DiagramDSL.g4`: Root `program` (`diagramHeader statement* EOF`), `headerOption` (`top to bottom`/`left to right`/`bottom to top`/`right to left`/`TB`/`LR`/`BT`/`RL`/`vertical`/`horizontal`, `theme <name>`, `autonumber`), `commonTransition` (`A -> B ...` / `A --> B ...`), and `noteStatement` (`note (left of | right of | over) targets+=ID (',' targets+=ID)* : STRING`).
+  - [x] `CommonLexer.g4`: Shared tokens (`BOOL_LIT`, `ID`, `INT_LIT`, `FLOAT_LIT`, `STRING`, `WS`, `LINE_COMMENT`, `BLOCK_COMMENT`).
+  - [x] `ExpressionRules.g4`: Natural guard expressions (`or`, `and`, `not`, `==`, `!=`, `<`, `<=`, `>`, `>=`, arithmetic, parens, `literal`, `qualifiedName`) and `typeRef` (`List<Order>`, `T[]`, `varchar(100)`).
+  - [x] `StateRules.g4`: `stateDecl` (`initial`/`final` prefix, optional `"Alias"`, `entry`/`exit`/`do` ... `end`), `compositeDecl` (`composite ID ... end`), `pseudoDecl` (`history`/`choice`/`fork`/`join`), `stateInnerStatement` (including `noteStatement`).
+  - [x] `FlowchartRules.g4`: `nodeDecl` (`start`, `stop`, `step`, `decide`, `input`, `database`, `subroutine`, `circle` + optional `style fill "...", stroke "...", color "..."`), `groupDecl` (`group Name "Label" ... end`), `flowEdge` (`ID -> ID` and `ID -[branch]-> ID` + optional `: "label"`).
+  - [x] `ClassRules.g4`: `packageDecl` (`package ... end`), `classDecl` (`abstract? class Name (<T>)? (extends P)? (implements ...)? ... end`), `interfaceDecl` (`interface Name (extends ...)? ... end`), `enumDecl` (`enum Name: A, B, C`), `classMember` (`public`/`private`/`protected`/`package`/`+`/`-`/`#`/`~` + `name: Type` or `name(...): Type`), `classRelation` (`contains`, `aggregates`, `associates`, `depends`, `extends`, `implements`).
+  - [x] `ErRules.g4`: `entityDecl` (`entity Name ("Alias")? ... end`), `erAttribute` (`name: typeRef constraint* comment?`), `erConstraint` (`primary`, `ref Entity.attr`, `unique`, `required`, `auto`, `default literal`), `erRelation` (`1-1`, `1-N`, `1-0..N`, `N-M`).
+  - [x] `SequenceRules.g4`: `participantDecl` (`actor`/`participant`/`boundary`/`control`/`database` + optional `"Alias"`), `activationStmt` (`activate`/`deactivate`), `loopBlock`, `optBlock`, `altBlock` + `elseBranch`, `parBlock` + separate **`andBranch`** rule (preventing overwrite bug), `sequenceInnerStatement` (including nested `parBlock` and `noteStatement`), all closed with `end`.
+  - [x] `DiagramDSL.g4`: Root `program` (`diagramHeader statement* EOF`), `headerOption` (`top to bottom`/`left to right`/`bottom to top`/`right to left`/`TB`/`LR`/`BT`/`RL`/`vertical`/`horizontal`, `theme <name>`, `autonumber`), `commonTransition` (`A -> B ...` / `A --> B ...`), and `noteStatement` (`note (left of | right of | over) targets+=ID (',' targets+=ID)* : STRING`).
 
 ### B. Pure Functional State & Flowchart Handlers (`stateHandler.ts`, `flowchartHandler.ts`)
-- Implement both handlers as **pure functions** returning immutable `HandlerOutput` (`IRNode`, `IREdge`, `IRGroup`, `symbols`, `diagnostics`, `facts`):
-  - **`stateHandler.ts`:** Emit `IRNode`s for simple states, composite states (with optional `"Alias"`), and pseudo-states (`history`, `choice`, `fork`, `join`); emit LP facts `node(Name, Kind)`, `initial(Name)`, `final(Name)`, `contains(Parent, Child)`, and `edge(From, To)`.
-  - **`flowchartHandler.ts`:** Emit `IRNode`s (with parsed `style` map via FP `reduce`), `IRGroup`s (`group`), and `IREdge`s (`-[branch]->` + `->`); emit LP facts `node(Name, Shape)`, `contains(Group, Child)`, `branchCond(Cond, Line, Col)`, and `edge(From, To)`.
+- [x] **`stateHandler.ts`:** Emit `IRNode`s for simple states, composite states (with optional `"Alias"`), and pseudo-states (`history`, `choice`, `fork`, `join`); emit LP facts `node(Name, Kind)`, `initial(Name)`, `final(Name)`, `contains(Parent, Child)`, and `edge(From, To)`. *(Đã xong trên `feature/grammar-graph-layout` @ `85b5ecf`)*
+- [x] **`flowchartHandler.ts`:** Emit `IRNode`s (with parsed `style` map via FP `reduce`), `IRGroup`s (`group`), and `IREdge`s (`-[branch]->` + `->`); emit LP facts `node(Name, Shape)`, `contains(Group, Child)`, `branchCond(Cond, Line, Col)`, and `edge(From, To)`. *(Đã xong trên `feature/grammar-graph-layout` @ `85b5ecf`)*
 
 ### C. Semantic Rules 4 & 5 + Post-Pass Reference Checks (`graphValidator.ts`)
-- **Post-Pass Undeclared Endpoints (Supports Forward References):** Verify all `edge`/`branch` endpoints exist in the full `SymbolTable` after traversal.
-- **Rule 4 — Branch Condition Check (Flowchart):** Query `branchCond(Cond, Line, Col)` against `node(Cond, Shape)` using FP `all`/`any`; report `SEMANTIC` error at exact `(line, column)` if `Cond` is missing or `Shape !== 'decision'`.
-- **Rule 5 — Reachability & Isolation Check (Cycle-Safe LP):**
-  - **State Machine:** Use right-recursive, cycle-safe LP rules (`reachable(X) :- initial(X).`, `reachable(Y) :- initial(X), path(X, Y).`, plus parent-child containment `reachable(Sub) :- reachable(Parent), contains(Parent, Sub).` and `reachable(Parent) :- contains(Parent, Sub), reachable(Sub).`). Fall back to `connected(X)` if no `initial` state is declared.
-  - **Flowchart:** Query `connected(X)` (`edge(X, _)` or `edge(_, X)`) strictly on leaf `FlowNode`s (never falsely flagging `group` containers). Emit `SEMANTIC` **`warning`** diagnostics (never blocking rendering).
+- [x] **Post-Pass Undeclared Endpoints (Supports Forward References):** Verify all `edge`/`branch` endpoints exist in the full `SymbolTable` after traversal. *(Đã xong trên `feature/grammar-graph-layout` @ `85b5ecf`)*
+- [x] **Rule 4 — Branch Condition Check (Flowchart):** Query `branchCond(Cond, Line, Col)` against `node(Cond, Shape)` using FP `all`/`any`; report `SEMANTIC` error at exact `(line, column)` if `Cond` is missing or `Shape !== 'decision'`. *(Đã xong trên `feature/grammar-graph-layout` @ `85b5ecf`)*
+- [x] **Rule 5 — Reachability & Isolation Check (Cycle-Safe LP):** *(Đã xong trên `feature/grammar-graph-layout` @ `85b5ecf`)*
+  - [x] **State Machine:** Use right-recursive, cycle-safe LP rules (`reachable(X) :- initial(X).`, `reachable(Y) :- initial(X), path(X, Y).`, plus parent-child containment `reachable(Sub) :- reachable(Parent), contains(Parent, Sub).` and `reachable(Parent) :- contains(Parent, Sub), reachable(Sub).`). Fall back to `connected(X)` if no `initial` state is declared.
+  - [x] **Flowchart:** Query `connected(X)` (`edge(X, _)` or `edge(_, X)`) strictly on leaf `FlowNode`s (never falsely flagging `group` containers). Emit `SEMANTIC` **`warning`** diagnostics (never blocking rendering).
 
 ### D. Custom Layered Graph Layout Engine (`src/renderer/layout/graphLayout.ts`)
-- Implement a pure FP layout function `(ir: DiagramIR) => SceneGraph` for **State, Flowchart, Class, and ER** diagrams:
-  - Measure text/compartment dimensions deterministically (node labels, class fields/methods, ER attribute rows).
-  - Assign topological ranks (BFS/longest-path handling cycles safely) respecting `direction` (`TB`/`BT`/`LR`/`RL`), compute coordinates with padding, expand bounding boxes for `IRGroup` containers (`group`, `composite state`, `package`), and route orthogonal/curved connectors with label midpoints.
+- [ ] Implement a pure FP layout function `(ir: DiagramIR) => SceneGraph` for **State, Flowchart, Class, and ER** diagrams:
+  - [ ] Measure text/compartment dimensions deterministically (node labels, class fields/methods, ER attribute rows).
+  - [ ] Assign topological ranks (BFS/longest-path handling cycles safely) respecting `direction` (`TB`/`BT`/`LR`/`RL`), compute coordinates with padding, expand bounding boxes for `IRGroup` containers (`group`, `composite state`, `package`), and route orthogonal/curved connectors with label midpoints.
 
 ### E. Examples, Formal Spec & Tests (`stateFlowExamples.ts`, `tests/graph.test.ts`)
-- Write 2 valid Human-Friendly examples (`statechart` with `history state` & `composite state`; `flowchart` with `style`, `theme`, `group`, `when`) + error cases (Lexical, Syntax, Domain mismatch, Non-decision `when`, Undeclared endpoint, Isolated/Unreachable warning).
-- Write formal **EBNF**, operator precedence table, and **Token Table** for the report, plus CLI unit tests verifying grammar, Rules 4–5 (including cyclic state loops & composite states), and `graphLayout`.
+- [ ] Write 2 valid Human-Friendly examples (`statechart` with `history state` & `composite state`; `flowchart` with `style`, `theme`, `group`, `when`) + error cases (Lexical, Syntax, Domain mismatch, Non-decision `when`, Undeclared endpoint, Isolated/Unreachable warning).
+- [x] Write formal **EBNF**, operator precedence table, and **Token Table** (`docs/dsl-syntax.md`).
+- [ ] Write CLI unit tests (`tests/graph.test.ts`) verifying grammar, Rules 4–5 (including cyclic state loops & composite states), and `graphLayout`.
 
 ---
 
@@ -133,27 +133,26 @@ Merge one green baseline commit on `main` (passing `npm run build` and `npm test
   - `tests/lp-oop-er.test.ts`
 
 ### A. FP Combinators & Cycle-Safe Prolog-Style Logic Engine (`combinators.ts`, `logicEngine.ts`)
-- **`combinators.ts` (FP Forms from `9_FP_LP.pdf`):** Typed `pipe`, `compose` ($f \circ g$), `curry` (e.g., `checkDomain(allowed)(construct, line, col)`), `map`, `filter`, `reduce`, `any`, `all`, plus guarded `whenNoSyntaxErrors` (short-circuits semantic/layout steps on lexical/syntax errors while preserving the parse tree).
-- **`logicEngine.ts` (Cycle-Safe LP Core from `9_FP_LP.pdf`):** Zero-dependency **Knowledge Base + Inference Engine** supporting:
-  - **Facts:** e.g., `fact('extends', ['Customer', 'BaseUser'], line, col)`, `fact('edge', ['Idle', 'Paid'])`.
-  - **Right-Recursive Horn Rules:** e.g., `ancestor(X, Y) :- extends(X, Y).` and `ancestor(X, Y) :- extends(X, Z), ancestor(Z, Y).`
-  - **Unification, Backtracking & Tabling (Cycle-Cutting):** Pattern matching with variable bindings (`?X`, `?Y`, `?Z`) + canonical `visitedGoals` tracking per derivation branch so cyclic graphs (`A extends B extends A` or `Idle -> Paid -> Idle`) **always terminate cleanly** without stack overflow.
+- [ ] **`combinators.ts` (FP Forms from `9_FP_LP.pdf`):** Typed `pipe`, `compose` ($f \circ g$), `curry` (e.g., `checkDomain(allowed)(construct, line, col)`), `map`, `filter`, `reduce`, `any`, `all`, plus guarded `whenNoSyntaxErrors` (short-circuits semantic/layout steps on lexical/syntax errors while preserving the parse tree).
+- [ ] **`logicEngine.ts` (Cycle-Safe LP Core from `9_FP_LP.pdf`):** Zero-dependency **Knowledge Base + Inference Engine** supporting:
+  - [ ] **Facts:** e.g., `fact('extends', ['Customer', 'BaseUser'], line, col)`, `fact('edge', ['Idle', 'Paid'])`.
+  - [ ] **Right-Recursive Horn Rules:** e.g., `ancestor(X, Y) :- extends(X, Y).` and `ancestor(X, Y) :- extends(X, Z), ancestor(Z, Y).`
+  - [ ] **Unification, Backtracking & Tabling (Cycle-Cutting):** Pattern matching with variable bindings (`?X`, `?Y`, `?Z`) + canonical `visitedGoals` tracking per derivation branch so cyclic graphs (`A extends B extends A` or `Idle -> Paid -> Idle`) **always terminate cleanly** without stack overflow.
 
 ### B. Core Compiler Pipeline & Shared Helpers (`SymbolTable.ts`, `SyntaxErrorListener.ts`, `compiler.ts`)
-- **`SymbolTable.ts` (Persistent Scope Tree):** Differentiate **diagram-global IDs** (states, nodes, classes, interfaces, enums, entities, participants) from **container-scoped members** (`Class::field`, `Class::method`, `Entity::attr` so `Customer.id` and `Order.id` never falsely collide), while retaining nested scopes and exact `(line, column, metadata)`.
-- **`SyntaxErrorListener.ts`:** Attach dedicated `'LEXICAL'` listener to `DiagramDSLLexer` and `'SYNTAX'` listener to `DiagramDSLParser` with exact `line`, `column`, and `endColumn`.
-- **`compiler.ts` (Pure FP Pipeline):** Orchestrate `pipe(lexAndParse, buildParseTree, runPureHandlers, runValidators, runLayoutEngine)` (dispatching `graphLayout` for State/Flowchart/Class/ER and `sequenceLayout` for Sequence); provide shared pure helpers for `commonTransition` and `noteStatement` (enforcing domain rules: `note over A, B` valid only in `sequence`; `note left of`/`right of` single target in `state`; rejected in `flowchart`/`er`).
+- [ ] **`SymbolTable.ts` (Persistent Scope Tree):** Differentiate **diagram-global IDs** (states, nodes, classes, interfaces, enums, entities, participants) from **container-scoped members** (`Class::field`, `Class::method`, `Entity::attr` so `Customer.id` and `Order.id` never falsely collide), while retaining nested scopes and exact `(line, column, metadata)`.
+- [ ] **`SyntaxErrorListener.ts`:** Attach dedicated `'LEXICAL'` listener to `DiagramDSLLexer` and `'SYNTAX'` listener to `DiagramDSLParser` with exact `line`, `column`, and `endColumn`.
+- [ ] **`compiler.ts` (Pure FP Pipeline):** Orchestrate `pipe(lexAndParse, buildParseTree, runPureHandlers, runValidators, runLayoutEngine)` (dispatching `graphLayout` for State/Flowchart/Class/ER and `sequenceLayout` for Sequence); provide shared pure helpers for `commonTransition` and `noteStatement` (enforcing domain rules: `note over A, B` valid only in `sequence`; `note left of`/`right of` single target in `state`; rejected in `flowchart`/`er`).
 
 ### C. Pure Class & ER Handlers + Semantic Rules 1, 2, 3 (`classHandler.ts`, `erHandler.ts`, `oopErValidator.ts`)
-- **`classHandler.ts` & `erHandler.ts`:** Pure functions emitting `DiagramIR` (class compartments with stereotypes, generics `<T>`, fields/methods; ER tables with `"Alias"` and `PK`/`FK`/`UK` badges) and LP facts (`concreteClass`, `abstractClass`, `extends`, `implements`, `declaresMethod`, `entity`, `entityAttr`, `fkRef`).
-- **Rule 1 — Transitive Interface Contract Verification (LP Query):**
-  - Check **concrete classes only** (`!isAbstract`), supporting transitive `class extends`, transitive `interface extends`, and transitive `providesMethod(C, Sig)` (so a method implemented on `BaseUser` satisfies `Customer`'s contract!). Normalize signatures to `name(paramTypes):returnType` (ignoring parameter names) and report missing methods at the class's `(line, column)`.
-- **Rule 2 — Foreign Key Target Resolution (ER):** Verify every `ref TargetEntity.targetAttr` resolves to an existing `TargetEntity`, existing `targetAttr`, and a `primary` or `unique` constraint (supporting forward references).
-- **Rule 3 — Inheritance Cycle & Kind Check (Cycle-Safe LP `ancestor(X, X)`):** Query `?- ancestor(X, X)` across `class extends`, `interface extends`, and inheritance relations; deduplicate cycle reports at real `(line, column)`; validate inheritance kinds (`class` cannot extend `interface`/`enum`) and undeclared targets.
+- [ ] **`classHandler.ts` & `erHandler.ts`:** Pure functions emitting `DiagramIR` (class compartments with stereotypes, generics `<T>`, fields/methods; ER tables with `"Alias"` and `PK`/`FK`/`UK` badges) and LP facts (`concreteClass`, `abstractClass`, `extends`, `implements`, `declaresMethod`, `entity`, `entityAttr`, `fkRef`).
+- [ ] **Rule 1 — Transitive Interface Contract Verification (LP Query):** Check **concrete classes only** (`!isAbstract`), supporting transitive `class extends`, transitive `interface extends`, and transitive `providesMethod(C, Sig)` (so a method implemented on `BaseUser` satisfies `Customer`'s contract!). Normalize signatures to `name(paramTypes):returnType` (ignoring parameter names) and report missing methods at the class's `(line, column)`.
+- [ ] **Rule 2 — Foreign Key Target Resolution (ER):** Verify every `ref TargetEntity.targetAttr` resolves to an existing `TargetEntity`, existing `targetAttr`, and a `primary` or `unique` constraint (supporting forward references).
+- [ ] **Rule 3 — Inheritance Cycle & Kind Check (Cycle-Safe LP `ancestor(X, X)`):** Query `?- ancestor(X, X)` across `class extends`, `interface extends`, and inheritance relations; deduplicate cycle reports at real `(line, column)`; validate inheritance kinds (`class` cannot extend `interface`/`enum`) and undeclared targets.
 
 ### D. Examples & Unit Tests (`classErExamples.ts`, `tests/lp-oop-er.test.ts`)
-- Write 2 valid Human-Friendly examples (`classdiagram` with `BaseUser`/`Customer` implementing `getCreatedAt()`, and `erdiagram`) + error cases (Missing interface method, Broken FK, Missing `primary`, Self/Multi-step inheritance cycle, Invalid `extends` kind, Duplicate symbol).
-- Write CLI unit tests covering `logicEngine` termination on cycles, `combinators`, and Rules 1–3.
+- [ ] Write 2 valid Human-Friendly examples (`classdiagram` with `BaseUser`/`Customer` implementing `getCreatedAt()`, and `erdiagram`) + error cases (Missing interface method, Broken FK, Missing `primary`, Self/Multi-step inheritance cycle, Invalid `extends` kind, Duplicate symbol).
+- [ ] Write CLI unit tests covering `logicEngine` termination on cycles, `combinators`, and Rules 1–3.
 
 ---
 
@@ -170,24 +169,25 @@ Merge one green baseline commit on `main` (passing `npm run build` and `npm test
   - `tests/sequence.test.ts`
 
 ### A. Pure FP Sequence Engine, Branch-Aware Rule 6 & Recursive AST (`sequenceHandler.ts`, `sequenceValidator.ts`, `ParseTreeBuilder.ts`)
-- **`sequenceHandler.ts`:** Pure function emitting `DiagramIR` (`participants` preserving `actor`, `participant`, `boundary`, `control`, `database` + optional `"Alias"`, and nested `IRSequenceItem` tree for `->`/`-->`, `activate`/`deactivate`, `loop`, `opt`, `alt`/`elseBranch`, `par`/`andBranch`, and `note over A, B`); enforce `checkDomain(['sequence'], ...)`.
-- **Rule 6 — Branch-Aware Activation Balance & Participant Verification (`sequenceValidator.ts`):**
-  - Use **structured FP `reduce`** over `IRSequenceItem` trees — forking immutable depth maps across `alt`/`else`/`opt` branches so `alt ... activate API ... else ... activate API ... end` does not double-count depth. Emit `SEMANTIC` **error** on `deactivate` at depth `0`, `SEMANTIC` **warning** for active participants left open at end, and `SEMANTIC` **error** for undeclared participants in `activate`/`deactivate`/`note`/messages (post-pass).
-- **`ParseTreeBuilder.ts` (Pure Recursion):** Recursively map ANTLR's live `ParseTree` (`ParserRuleContext` / `TerminalNode`) into immutable `ParseTreeNode` trees.
-- **Examples & Registry (`sequenceExamples.ts`, `src/examples/index.ts`, `tests/sequence.test.ts`):** Write the valid Human-Friendly Sequence example (`autonumber`, `actor`, `participant`, `database`, `alt`/`else`, `par`/`and`, `activate`/`deactivate`, `note over`) + error cases, export the combined registry, and add CLI unit tests for Rule 6 & `sequenceLayout`.
+- [x] **`sequenceHandler.ts`:** Pure function emitting `DiagramIR` (`participants` preserving `actor`, `participant`, `boundary`, `control`, `database` + optional `"Alias"`, and nested `IRSequenceItem` tree for `->`/`-->`, `activate`/`deactivate`, `loop`, `opt`, `alt`/`elseBranch`, `par`/`andBranch`, and `note over A, B`); enforce `checkDomain(['sequence'], ...)`.
+- [x] **Rule 6 — Branch-Aware Activation Balance & Participant Verification (`sequenceValidator.ts`):**
+  - [x] Use **structured FP `reduce`** over `IRSequenceItem` trees — forking immutable depth maps across `alt`/`else`/`opt` branches so `alt ... activate API ... else ... activate API ... end` does not double-count depth. Emit `SEMANTIC` **error** on `deactivate` at depth `0`, `SEMANTIC` **warning** for active participants left open at end, and `SEMANTIC` **error** for undeclared participants in `activate`/`deactivate`/`note`/messages (post-pass).
+- [x] **`ParseTreeBuilder.ts` (Pure Recursion):** Recursively map ANTLR's live `ParseTree` (`ParserRuleContext` / `TerminalNode`) into immutable `ParseTreeNode` trees.
+- [x] **Sequence Examples & CLI Unit Tests (`sequenceExamples.ts`, `tests/sequence.test.ts`, `tests/renderer.test.ts`, `tests/ide.test.ts`):** Write valid Human-Friendly Sequence presets (`autonumber`, `actor`, `participant`, `boundary`, `control`, `database`, `alt`/`else`, `par`/`and`, `loop`, `opt`, `activate`/`deactivate`, `note over`) + error/warning cases, and add CLI unit tests covering `ParseTreeBuilder`, `sequenceHandler`, Rule 6, `sequenceLayout`, SVG renderer, and IDE components (52/52 passing).
+- [ ] **Combined Example Registry (`src/examples/index.ts`):** Export unified registry combining `stateFlowExamples.ts`, `classErExamples.ts`, and `sequenceExamples.ts` *(chờ merge nhánh Anh Thế & Anh Đình — Phần B)*.
 
 ### B. Sequence Timeline Layout & Native SVG Renderer (`sequenceLayout.ts`, `shapes/`, `SvgDiagramCanvas.tsx`)
-- **`sequenceLayout.ts`:** Pure FP layout `(ir: DiagramIR) => SceneGraph` computing participant columns, dashed vertical lifelines, message arrow rows (with optional autonumbering), activation highlight bars, note boxes (spanning single or multiple lifelines), and nested `alt`/`else`/`par`/`and`/`loop`/`opt` fragment frames.
-- **Native React `<svg>` Renderer (`src/renderer/shapes/`, `SvgDiagramCanvas.tsx`):**
-  - Render all 5 diagram families natively in pure SVG (zero Mermaid, zero `<foreignObject>`):
-    - Flowchart/State shapes (`start`/`stop` pill, `decide` diamond, `step` rounded rect, `input` parallelogram, `database` cylinder, `subroutine` double-border rect, `circle`, `history` `[H]` circle, `choice` diamond, `fork`/`join` bar, `initial` filled dot, `final` bullseye, dashed/solid containers).
-    - Class compartments (stereotype header, fields/methods divider, UML arrowheads: hollow triangle, filled/hollow diamond, dashed arrow) & ER entity tables (`PK`/`FK`/`UK` badges, crow's-foot cardinality markers).
-    - Sequence primitives (UML `actor` stick-figure, `boundary`/`control`/`database` icons, lifelines, activation bars, fragment tabs).
-  - Support dynamic `theme` palettes (`default`, `neutral`, `dark`, `forest`, `base`), **Zoom/Pan/Reset**, **Click-on-Shape -> Jump to DSL Line**, clear error state when `result.success === false`, and **100% Taint-Free SVG & `2x` PNG Export** directly from the native SVG DOM.
+- [x] **`sequenceLayout.ts`:** Pure FP layout `(ir: DiagramIR) => SceneGraph` computing participant columns, dashed vertical lifelines, message arrow rows (with optional autonumbering), activation highlight bars, note boxes (spanning single or multiple lifelines), and nested `alt`/`else`/`par`/`and`/`loop`/`opt` fragment frames.
+- [x] **Native React `<svg>` Renderer (`src/renderer/shapes/`, `SvgDiagramCanvas.tsx`):**
+  - [x] Render all 5 diagram families natively in pure SVG (zero Mermaid, zero `<foreignObject>`):
+    - [x] Flowchart/State shapes (`start`/`stop` pill, `decide` diamond, `step` rounded rect, `input` parallelogram, `database` cylinder, `subroutine` double-border rect, `circle`, `history` `[H]` circle, `choice` diamond, `fork`/`join` bar, `initial` filled dot, `final` bullseye, dashed/solid containers).
+    - [x] Class compartments (stereotype header, fields/methods divider, UML arrowheads: hollow triangle, filled/hollow diamond, dashed arrow) & ER entity tables (`PK`/`FK`/`UK` badges, crow's-foot cardinality markers).
+    - [x] Sequence primitives (UML `actor` stick-figure, `boundary`/`control`/`database` icons, lifelines, activation bars, fragment tabs).
+  - [x] Support dynamic `theme` palettes (`default`, `neutral`, `dark`, `forest`, `base`), **Zoom/Pan/Reset** (chuẩn `viewBox` CTM + bàn phím), **Click-on-Shape -> Jump to DSL Line**, clear error state when `result.success === false`, and **100% Taint-Free SVG & `2x` PNG Export** directly from the native SVG DOM.
 
 ### C. Modular Frontend IDE (`src/components/`, `src/App.tsx`)
-- **Modular Components:** Split `App.tsx` into `Navbar.tsx` (5 valid Human-Friendly presets + categorized Error Demo dropdown + status badge + SVG/PNG export), `EditorPanel.tsx`, `DiagnosticsAndSymbols.tsx`, `ParseTreeViewer.tsx`, `SvgDiagramCanvas.tsx`, and a **Diagram IR (JSON)** tab (replacing Mermaid IR).
-- **Custom Monaco DSL (`src/components/monacoDslLanguage.ts`):** Register `diagram-dsl` in `beforeMount` (HMR-safe) with complete Monarch tokenizer for all Human-Friendly keywords (`flowchart`, `statechart`, `classdiagram`, `erdiagram`, `sequence`, `start`, `decide`, `step`, `stop`, `end`, `entity`, `ref`, `theme`, `autonumber`, etc.) + block autocomplete snippets.
-- **IDE Interactions & LP Inspector:**
-  - **Collapsible Parse Tree (`ParseTreeViewer.tsx`):** Rule vs. Token badges + Expand/Collapse All.
-  - **Click-to-Jump, Filters & LP Facts View (`DiagnosticsAndSymbols.tsx`):** Click any diagnostic or symbol to jump Monaco to `(line, column)`; filter Symbol Table by search/`kind`/`scope`; toggle a **"Logic Facts (KB)"** view showing `result.logicFacts` live during the demo.
+- [x] **Modular Components:** Split `App.tsx` into `Navbar.tsx` (5 valid Human-Friendly presets + categorized Error Demo dropdown + Live Compiler Pipeline Strip + status badge + SVG/PNG export + Docs reference drawer), `EditorPanel.tsx` (`localStorage` drafts + Reset with Undo), `DiagnosticsAndSymbols.tsx`, `ParseTreeViewer.tsx`, `SvgDiagramCanvas.tsx`, and a **Diagram IR (JSON)** tab (replacing Mermaid IR), redesigned under the Ulm Technical Atelier UI system with draggable split panes and full keyboard/ARIA support.
+- [x] **Custom Monaco DSL (`src/components/monacoDslLanguage.ts`):** Register `diagram-dsl` in `beforeMount` (HMR-safe) with custom `codestrike-ulm-dark` theme, complete Monarch tokenizer for all Human-Friendly keywords (`flowchart`, `statechart`, `classdiagram`, `erdiagram`, `sequence`, `start`, `decide`, `step`, `stop`, `end`, `entity`, `ref`, `theme`, `autonumber`, etc.) + block autocomplete snippets.
+- [x] **IDE Interactions & LP Inspector:**
+  - [x] **Collapsible Parse Tree (`ParseTreeViewer.tsx`):** Rule vs. Token badges + default depth `0..2` + Expand/Collapse All.
+  - [x] **Click-to-Jump, Filters & LP Facts View (`DiagnosticsAndSymbols.tsx`):** Click any diagnostic, symbol, or logic fact to jump Monaco to `(line, column)`; filter Symbol Table by search/`kind`/`scope` (+ Clear filters); toggle **"Logic Facts (KB)"** view showing `result.logicFacts` live during the demo.
