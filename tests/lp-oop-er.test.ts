@@ -68,6 +68,11 @@ import {
   CLASS_ER_EXAMPLES,
   CLASS_ER_VALID_EXAMPLES,
 } from '../src/examples/classErExamples';
+import {
+  SEQUENCE_ERROR_EXAMPLES,
+  SEQUENCE_VALID_EXAMPLES,
+} from '../src/examples/sequenceExamples';
+import { compileDSL } from '../src/compiler/core/compiler';
 
 function parseWithListeners(source: string): {
   readonly lexicalDiagnostics: readonly CompilerDiagnostic[];
@@ -998,5 +1003,183 @@ describe('classErExamples contract & end-to-end validation (M3)', () => {
         ),
       ).toBe(true);
     }
+  });
+});
+
+describe('compileDSL FP Pipeline Integration (M4)', () => {
+  it('compiles valid sequence diagrams end-to-end with diagramIR, parseTreeRoot, symbolTable, logicFacts, and sceneGraph', () => {
+    for (const ex of SEQUENCE_VALID_EXAMPLES) {
+      const result = compileDSL(ex.code);
+      expect(result.success).toBe(true);
+      expect(result.diagramType).toBe('sequence');
+      expect(result.diagnostics).toEqual([]);
+      expect(result.parseTreeRoot?.name).toBe('program');
+      expect(result.diagramIR?.sequenceItems?.length).toBeGreaterThan(0);
+      expect(result.symbolTable.length).toBeGreaterThan(0);
+      expect(result.logicFacts.length).toBeGreaterThan(0);
+      expect(result.sceneGraph).toBeDefined();
+      expect((result.sceneGraph?.lifelines?.length ?? 0)).toBeGreaterThan(0);
+    }
+  });
+
+  it('allows sceneGraph on sequence semantic warnings while suppressing sceneGraph on sequence semantic errors', () => {
+    const warningExample = SEQUENCE_ERROR_EXAMPLES.find(
+      (e) => e.id === 'sequence-warning-unclosed-activation',
+    );
+    expect(warningExample).toBeDefined();
+    const warnResult = compileDSL(warningExample!.code);
+    expect(warnResult.success).toBe(true);
+    expect(warnResult.diagnostics.some((d) => d.severity === 'warning')).toBe(true);
+    expect(warnResult.sceneGraph).toBeDefined();
+
+    const errorExample = SEQUENCE_ERROR_EXAMPLES.find(
+      (e) => e.id === 'sequence-error-undeclared',
+    );
+    expect(errorExample).toBeDefined();
+    const errResult = compileDSL(errorExample!.code);
+    expect(errResult.success).toBe(false);
+    expect(errResult.diagnostics.some((d) => d.severity === 'error')).toBe(true);
+    expect(errResult.sceneGraph).toBeUndefined();
+  });
+
+  it('compiles class and er examples end-to-end with sceneGraph === undefined', () => {
+    for (const ex of CLASS_ER_VALID_EXAMPLES) {
+      const result = compileDSL(ex.code);
+      expect(result.success, ex.id).toBe(true);
+      expect(result.diagramType).toBe(ex.diagramType);
+      expect(result.diagnostics).toEqual([]);
+      expect(result.parseTreeRoot?.name).toBe('program');
+      expect(result.diagramIR?.nodes.length).toBeGreaterThan(0);
+      expect(result.symbolTable.length).toBeGreaterThan(0);
+      expect(result.logicFacts.length).toBeGreaterThan(0);
+      expect(result.sceneGraph).toBeUndefined();
+    }
+
+    for (const ex of CLASS_ER_ERROR_EXAMPLES) {
+      const result = compileDSL(ex.code);
+      expect(result.success, ex.id).toBe(false);
+      expect(result.diagramType).toBe(ex.diagramType);
+      expect(result.parseTreeRoot?.name).toBe('program');
+      expect(result.diagramIR).toBeDefined();
+      expect(
+        result.diagnostics.some(
+          (d) => d.type === 'SEMANTIC' && d.severity === 'error',
+        ),
+        ex.id,
+      ).toBe(true);
+      expect(result.sceneGraph).toBeUndefined();
+    }
+  });
+
+  it('short-circuits handlers and validators on lexical/syntax errors while preserving diagramType and parseTreeRoot', () => {
+    const lexicalResult = compileDSL('classdiagram "LexErr"\n  class User @\nend');
+    expect(lexicalResult.success).toBe(false);
+    expect(lexicalResult.diagramType).toBe('class');
+    expect(lexicalResult.parseTreeRoot?.name).toBe('program');
+    expect(lexicalResult.diagnostics.some((d) => d.type === 'LEXICAL')).toBe(true);
+    expect(lexicalResult.diagramIR).toBeUndefined();
+    expect(lexicalResult.symbolTable).toEqual([]);
+    expect(lexicalResult.logicFacts).toEqual([]);
+    expect(lexicalResult.sceneGraph).toBeUndefined();
+
+    const syntaxResult = compileDSL('erdiagram "SynErr"\n  entity\nend');
+    expect(syntaxResult.success).toBe(false);
+    expect(syntaxResult.diagramType).toBe('er');
+    expect(syntaxResult.parseTreeRoot?.name).toBe('program');
+    expect(syntaxResult.diagnostics.some((d) => d.type === 'SYNTAX')).toBe(true);
+    expect(syntaxResult.diagramIR).toBeUndefined();
+    expect(syntaxResult.symbolTable).toEqual([]);
+    expect(syntaxResult.logicFacts).toEqual([]);
+    expect(syntaxResult.sceneGraph).toBeUndefined();
+  });
+
+  it('enforces domain rules in handleTransition and handleNote', () => {
+    const classTrans = compileDSL(
+      'classdiagram "BadTrans"\n  class A\n  end\n  class B\n  end\n  A -> B : "msg"',
+    );
+    expect(classTrans.success).toBe(false);
+    expect(
+      classTrans.diagnostics.some(
+        (d) => d.type === 'SEMANTIC' && d.message.includes('transition (->)'),
+      ),
+    ).toBe(true);
+
+    const erTrans = compileDSL(
+      'erdiagram "BadTrans"\n  entity A\n  end\n  entity B\n  end\n  A -> B',
+    );
+    expect(erTrans.success).toBe(false);
+    expect(
+      erTrans.diagnostics.some(
+        (d) => d.type === 'SEMANTIC' && d.message.includes('transition (->)'),
+      ),
+    ).toBe(true);
+
+    const stateValidNote = compileDSL(
+      'statechart "ValidNote"\n  state S1\n  note left of S1 : "Initial state"',
+    );
+    expect(stateValidNote.success).toBe(true);
+    expect(stateValidNote.diagramIR?.nodes).toContainEqual(
+      expect.objectContaining({
+        kind: 'note',
+        label: 'Initial state',
+        metadata: { position: 'left of', targets: ['S1'] },
+      }),
+    );
+
+    const stateNoteOver = compileDSL(
+      'statechart "BadNoteOver"\n  state S1\n  note over S1 : "Invalid"',
+    );
+    expect(stateNoteOver.success).toBe(false);
+    expect(
+      stateNoteOver.diagnostics.some(
+        (d) => d.type === 'SEMANTIC' && d.message.includes('note over'),
+      ),
+    ).toBe(true);
+
+    const stateMultiTargetNote = compileDSL(
+      'statechart "BadMultiNote"\n  state S1\n  state S2\n  note left of S1, S2 : "Invalid"',
+    );
+    expect(stateMultiTargetNote.success).toBe(false);
+    expect(
+      stateMultiTargetNote.diagnostics.some(
+        (d) => d.type === 'SEMANTIC' && d.message.includes('multi-target'),
+      ),
+    ).toBe(true);
+
+    for (const source of [
+      'flowchart "FlowNote"\n  start Start\n  note left of Start : "Nope"',
+      'classdiagram "ClassNote"\n  class A\n  end\n  note right of A : "Nope"',
+      'erdiagram "ErNote"\n  entity A\n  end\n  note over A : "Nope"',
+    ]) {
+      const res = compileDSL(source);
+      expect(res.success).toBe(false);
+      expect(
+        res.diagnostics.some(
+          (d) => d.type === 'SEMANTIC' && d.message.includes("'note'"),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it('provides safe fallback for statechart and flowchart diagrams until graph handlers land', () => {
+    const stateRes = compileDSL(
+      'statechart "OrderStates" TB\n  state Idle\n  state Paid\n  Idle -> Paid : "pay"',
+    );
+    expect(stateRes.success).toBe(true);
+    expect(stateRes.diagramType).toBe('state');
+    expect(stateRes.diagnostics).toEqual([]);
+    expect(stateRes.parseTreeRoot?.name).toBe('program');
+    expect(stateRes.diagramIR?.edges).toHaveLength(1);
+    expect(stateRes.sceneGraph).toBeUndefined();
+
+    const flowRes = compileDSL(
+      'flowchart "CheckoutFlow" LR\n  start Begin\n  step Validate\n  Begin -> Validate : "next"',
+    );
+    expect(flowRes.success).toBe(true);
+    expect(flowRes.diagramType).toBe('flowchart');
+    expect(flowRes.diagnostics).toEqual([]);
+    expect(flowRes.parseTreeRoot?.name).toBe('program');
+    expect(flowRes.diagramIR?.edges).toHaveLength(1);
+    expect(flowRes.sceneGraph).toBeUndefined();
   });
 });
