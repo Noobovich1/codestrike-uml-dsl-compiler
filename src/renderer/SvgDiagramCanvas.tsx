@@ -11,7 +11,9 @@ import {
 import {
   AlertTriangle,
   Layers,
+  Moon,
   RotateCcw,
+  Sun,
   XCircle,
   ZoomIn,
   ZoomOut,
@@ -40,6 +42,7 @@ export interface SvgDiagramCanvasProps {
   readonly onSelectLine?: (line: number, column?: number) => void;
   readonly onWarningsClick?: () => void;
   readonly themeOverride?: DiagramTheme;
+  readonly onToggleDarkMode?: () => void;
   readonly svgRef?: RefObject<SVGSVGElement | null>;
 }
 
@@ -72,6 +75,7 @@ export function SvgDiagramCanvas({
   onSelectLine,
   onWarningsClick,
   themeOverride,
+  onToggleDarkMode,
   svgRef: externalSvgRef,
 }: SvgDiagramCanvasProps) {
   const internalSvgRef = useRef<SVGSVGElement | null>(null);
@@ -81,13 +85,27 @@ export function SvgDiagramCanvas({
   const markerPrefix = sanitizeIdPrefix(rawId);
 
   const [viewport, setViewport] = useState<ViewportState>(DEFAULT_VIEWPORT);
+  const [localThemeOverride, setLocalThemeOverride] = useState<DiagramTheme | undefined>(
+    undefined,
+  );
   const [isPanning, setIsPanning] = useState(false);
   const panOriginRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
   const dragDistanceRef = useRef<number>(0);
 
   const scene = result.sceneGraph;
-  const activeThemeName = themeOverride ?? scene?.theme ?? 'default';
+  const activeThemeName = themeOverride ?? localThemeOverride ?? scene?.theme ?? 'default';
   const theme = getThemePalette(activeThemeName);
+
+  const handleToggleTheme = useCallback(() => {
+    if (onToggleDarkMode) {
+      onToggleDarkMode();
+      return;
+    }
+    setLocalThemeOverride((prev) => {
+      const current = prev ?? scene?.theme ?? 'default';
+      return current === 'dark' ? 'default' : 'dark';
+    });
+  }, [onToggleDarkMode, scene?.theme]);
 
   const blockingErrors = result.diagnostics.filter((d) => d.severity === 'error');
   const warnings = result.diagnostics.filter((d) => d.severity === 'warning');
@@ -262,6 +280,7 @@ export function SvgDiagramCanvas({
 
   // User-facing empty state when compilation succeeded without layout geometry (F12)
   if (!scene) {
+    const isBlankSource = !result.parseTreeRoot;
     return (
       <div
         className="ide-drafting-surface ide-empty-state"
@@ -279,13 +298,23 @@ export function SvgDiagramCanvas({
           >
             <Layers size={16} color="#e04f16" aria-hidden="true" />
             <h3 className="ide-empty-title" style={{ margin: 0 }}>
-              No Diagram Layout Available
+              {isBlankSource ? 'Blank Scratchpad' : 'No Diagram Layout Available'}
             </h3>
           </div>
           <p className="ide-empty-desc">
-            The DSL compiled cleanly, but no visual layout was produced for this pass. Inspect the{' '}
-            <strong>ANTLR Parse Tree (AST)</strong> or <strong>Diagram IR (JSON)</strong> tabs to
-            review compiler output.
+            {isBlankSource ? (
+              <>
+                Start typing a diagram header (<code>flowchart</code>, <code>statechart</code>,{' '}
+                <code>classdiagram</code>, <code>erdiagram</code>, or <code>sequence</code>) in
+                the editor, or pick a preset from the top bar.
+              </>
+            ) : (
+              <>
+                The DSL compiled cleanly, but no visual layout was produced for this pass. Inspect
+                the <strong>ANTLR Parse Tree (AST)</strong> or <strong>Diagram IR (JSON)</strong>{' '}
+                tabs to review compiler output.
+              </>
+            )}
           </p>
         </div>
       </div>
@@ -337,6 +366,25 @@ export function SvgDiagramCanvas({
           title="Reset View"
         >
           <RotateCcw size={13} aria-hidden="true" />
+        </button>
+        <span
+          aria-hidden="true"
+          style={{
+            width: '1px',
+            height: '16px',
+            background: isDarkUi ? 'rgba(148, 163, 184, 0.28)' : 'rgba(15, 23, 42, 0.14)',
+            margin: '0 2px',
+          }}
+        />
+        <button
+          type="button"
+          className="ide-canvas-btn"
+          onClick={handleToggleTheme}
+          aria-label={isDarkUi ? 'Switch canvas to light mode' : 'Switch canvas to dark mode'}
+          aria-pressed={isDarkUi}
+          title={isDarkUi ? 'Light Canvas' : 'Dark Canvas'}
+        >
+          {isDarkUi ? <Sun size={13} aria-hidden="true" /> : <Moon size={13} aria-hidden="true" />}
         </button>
       </div>
 

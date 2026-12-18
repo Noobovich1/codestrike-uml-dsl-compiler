@@ -30,7 +30,17 @@ export {
   VALID_STATE_EXAMPLE,
 };
 
+export const BLANK_EXAMPLE: ExampleCase = {
+  id: 'blank-scratchpad',
+  title: 'Blank — Empty Scratchpad',
+  diagramType: 'flowchart',
+  category: 'valid',
+  description: 'Start from a clean slate and write any UML DSL diagram.',
+  code: '',
+};
+
 export const VALID_EXAMPLES: readonly ExampleCase[] = [
+  BLANK_EXAMPLE,
   VALID_FLOWCHART_EXAMPLE,
   VALID_STATE_EXAMPLE,
   ...CLASS_ER_VALID_EXAMPLES,
@@ -48,7 +58,7 @@ export const ALL_EXAMPLES: readonly ExampleCase[] = [
   ...ERROR_EXAMPLES,
 ];
 
-export const DEFAULT_EXAMPLE_ID = 'sequence-payment-gateway';
+export const DEFAULT_EXAMPLE_ID = BLANK_EXAMPLE.id;
 
 export const DEFAULT_EXAMPLE: ExampleCase =
   ALL_EXAMPLES.find((example) => example.id === DEFAULT_EXAMPLE_ID) ??

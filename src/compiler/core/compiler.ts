@@ -611,6 +611,16 @@ function runLayoutEngine(state: PipelineState): PipelineState {
  * `lexAndParse -> buildParseTreeStage -> runPureHandlers -> runValidators -> runLayoutEngine`.
  */
 export function compileDSL(sourceCode: string): CompilationResult {
+  if (sourceCode.trim().length === 0) {
+    return {
+      success: true,
+      diagramType: 'flowchart',
+      diagnostics: [],
+      symbolTable: [],
+      logicFacts: [],
+    };
+  }
+
   const finalState = pipe(
     sourceCode,
     lexAndParse,

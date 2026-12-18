@@ -273,7 +273,8 @@ describe('Example Registry (src/examples/index.ts) & Live compileDSL Integration
     expect(ALL_EXAMPLES.length).toBe(VALID_EXAMPLES.length + ERROR_EXAMPLES.length);
     expect(VALID_EXAMPLES.length).toBe(6);
     expect(ERROR_EXAMPLES.length).toBe(15);
-    expect(DEFAULT_EXAMPLE.id).toBe('sequence-payment-gateway');
+    expect(DEFAULT_EXAMPLE.id).toBe('blank-scratchpad');
+    expect(DEFAULT_EXAMPLE.code).toBe('');
 
     const ids = ALL_EXAMPLES.map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -300,6 +301,10 @@ describe('Example Registry (src/examples/index.ts) & Live compileDSL Integration
       const res = compileDSL(ex.code);
       expect(res.success, `${ex.id} should compile cleanly`).toBe(true);
       expect(res.diagnostics.filter((d) => d.severity === 'error')).toHaveLength(0);
+      if (ex.id === 'blank-scratchpad') {
+        expect(res.sceneGraph).toBeUndefined();
+        continue;
+      }
       expect(res.parseTreeRoot).toBeDefined();
       expect(res.diagramIR).toBeDefined();
       expect(res.symbolTable.length).toBeGreaterThan(0);
@@ -357,8 +362,25 @@ describe('Example Registry (src/examples/index.ts) & Live compileDSL Integration
     expect(paymentSvg).toContain('par');
     expect(paymentSvg).toContain('Encrypted over TLS 1.3');
 
-    const retry = VALID_EXAMPLES.find((e) => e.id === 'sequence-retry-loop-opt')!;
-    const retryRes = compileDSL(retry.code);
+    const retryRes = compileDSL(`sequence "RetryAndCache" autonumber
+  actor User "Client App"
+  participant Service "Order Service"
+  database Cache "Redis Cache"
+  User -> Service : "GET /orders"
+  activate Service
+  Service -> Service : "validateRequest()"
+  opt "Cache Enabled"
+    Service -> Cache : "GET orders_key"
+    Cache --> Service : "cache_miss"
+  end
+  loop "Up to 3 retries"
+    Service -> Cache : "SET orders_key"
+    activate Cache
+    Cache --> Service : "OK"
+    deactivate Cache
+  end
+  Service --> User : "200 OK"
+  deactivate Service`);
     const retrySvg = renderToStaticMarkup(
       createElement(SvgDiagramCanvas, { result: retryRes, onSelectLine: () => {} }),
     );

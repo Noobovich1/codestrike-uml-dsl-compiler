@@ -35,7 +35,7 @@ function ParticipantHeader({
   const fill = theme.nodeFill;
 
   if (role === 'actor') {
-    const headY = topY - 48;
+    const headY = topY - 54;
     return (
       <g>
         <circle cx={x} cy={headY} r={8} fill={fill} stroke={stroke} strokeWidth="1.6" />
@@ -332,7 +332,11 @@ export function ContainerRenderer({
         </text>
         {container.label && (
           <text
-            x={container.x + tabWidth + 10}
+            x={
+              typeof container.metadata?.guardLabelX === 'number'
+                ? container.metadata.guardLabelX
+                : container.x + tabWidth + 10
+            }
             y={container.y + 15}
             textAnchor="start"
             fill={theme.textSecondary}
@@ -343,31 +347,37 @@ export function ContainerRenderer({
           </text>
         )}
 
-        {(container.dividers ?? []).map((div, idx) => (
-          <g key={`div-${idx}-${div.y}`}>
-            <line
-              x1={container.x}
-              y1={div.y}
-              x2={container.x + container.width}
-              y2={div.y}
-              stroke={theme.containerStroke}
-              strokeWidth="1.2"
-              strokeDasharray="6 4"
-            />
-            {div.label && (
-              <text
-                x={container.x + 12}
-                y={div.y + 16}
-                textAnchor="start"
-                fill={theme.textSecondary}
-                fontSize="11.5"
-                fontFamily={theme.fontFamily}
-              >
-                {`[${div.label}]`}
-              </text>
-            )}
-          </g>
-        ))}
+        {(container.dividers ?? []).map((div, idx) => {
+          const dividerLabelXs = container.metadata?.dividerLabelXs as
+            | readonly number[]
+            | undefined;
+          const divLabelX = dividerLabelXs?.[idx] ?? container.x + 12;
+          return (
+            <g key={`div-${idx}-${div.y}`}>
+              <line
+                x1={container.x}
+                y1={div.y}
+                x2={container.x + container.width}
+                y2={div.y}
+                stroke={theme.containerStroke}
+                strokeWidth="1.2"
+                strokeDasharray="6 4"
+              />
+              {div.label && (
+                <text
+                  x={divLabelX}
+                  y={div.y + 16}
+                  textAnchor="start"
+                  fill={theme.textSecondary}
+                  fontSize="11.5"
+                  fontFamily={theme.fontFamily}
+                >
+                  {`[${div.label}]`}
+                </text>
+              )}
+            </g>
+          );
+        })}
       </g>
     );
   }

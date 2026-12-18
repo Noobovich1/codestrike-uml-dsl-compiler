@@ -42,15 +42,18 @@ const NOTE_ROW_GAP = 18;
 const NOTE_SIDE_OFFSET = 24;
 const NOTE_MULTI_SPAN_PAD = 60;
 
-const FRAGMENT_HEADER_HEIGHT = 30;
-const FRAGMENT_DIVIDER_HEIGHT = 28;
+const FRAGMENT_HEADER_HEIGHT = 48;
+const FRAGMENT_DIVIDER_HEIGHT = 44;
 const FRAGMENT_EMPTY_BRANCH_HEIGHT = 24;
-const FRAGMENT_PADDING_X = 28;
+const FRAGMENT_LEFT_PAD = 72;
+const FRAGMENT_RIGHT_PAD = 36;
 const FRAGMENT_PADDING_BOTTOM = 16;
 const FRAGMENT_ROW_GAP = 18;
 const FRAGMENT_NESTING_MARGIN = 14;
 
 const ACTIVATION_MIN_HEIGHT = 20;
+const ACTIVATION_BAR_HALF_WIDTH = 5;
+const ACTIVATION_DEPTH_OFFSET = 6;
 
 interface ParticipantColumn {
   readonly id: string;
@@ -79,6 +82,7 @@ interface LayoutContext {
 
 interface LayoutState {
   readonly currentY: number;
+  readonly lastEventY?: number;
   readonly messageCount: number;
   readonly nextNoteId: number;
   readonly nextFragmentId: number;
@@ -247,6 +251,7 @@ function layoutMessage(
   return {
     ...state,
     currentY: y + (isSelf ? SELF_MESSAGE_ROW_HEIGHT : MESSAGE_ROW_HEIGHT),
+    lastEventY: isSelf ? y + SELF_MESSAGE_LOOP_HEIGHT : y,
     messageCount: nextCount,
     connectors: [...state.connectors, connector],
   };
@@ -302,6 +307,7 @@ function layoutNote(
   return {
     ...state,
     currentY: y + NOTE_HEIGHT + NOTE_ROW_GAP,
+    lastEventY: y + NOTE_HEIGHT,
     nextNoteId: noteIndex + 1,
     shapes: [...state.shapes, shape],
   };
@@ -412,16 +418,16 @@ function layoutFragment(
         : [CANVAS_PADDING_X + PARTICIPANT_MIN_WIDTH / 2];
 
   const minBounds: number[] = [
-    ...referencedXs.map((x) => x - FRAGMENT_PADDING_X),
+    ...referencedXs.map((x) => x - FRAGMENT_LEFT_PAD),
     ...childShapes.map((s) => s.x - FRAGMENT_NESTING_MARGIN),
-    ...childConnectors.flatMap((c) => c.points.map((p) => p.x - FRAGMENT_PADDING_X)),
+    ...childConnectors.flatMap((c) => c.points.map((p) => p.x - FRAGMENT_LEFT_PAD)),
     ...childContainers.map((c) => c.x - FRAGMENT_NESTING_MARGIN),
   ];
 
   const maxBounds: number[] = [
-    ...referencedXs.map((x) => x + FRAGMENT_PADDING_X),
+    ...referencedXs.map((x) => x + FRAGMENT_RIGHT_PAD),
     ...childShapes.map((s) => s.x + s.width + FRAGMENT_NESTING_MARGIN),
-    ...childConnectors.flatMap((c) => c.points.map((p) => p.x + FRAGMENT_PADDING_X)),
+    ...childConnectors.flatMap((c) => c.points.map((p) => p.x + FRAGMENT_RIGHT_PAD)),
     ...childContainers.map((c) => c.x + c.width + FRAGMENT_NESTING_MARGIN),
   ];
 
@@ -429,10 +435,31 @@ function layoutFragment(
   const maxX = Math.max(...maxBounds);
   const width = Math.max(PARTICIPANT_MIN_WIDTH, maxX - x);
 
+  const tabWidth = Math.max(46, fragment.operator.length * 9 + 20);
+  const guardLabel = fragment.branches[0]?.label ?? '';
+  const resolveClearLabelX = (initialX: number, labelText: string): number => {
+    const labelW = Math.ceil((labelText.length + 2) * 6.8);
+    let candidateX = initialX;
+    for (let iter = 0; iter < ctx.allColumnXs.length; iter += 1) {
+      const blocker = ctx.allColumnXs.find(
+        (cx) => candidateX < cx + 16 && candidateX + labelW > cx - 10,
+      );
+      if (blocker === undefined) break;
+      candidateX = blocker + 18;
+    }
+    return candidateX;
+  };
+  const guardLabelX = guardLabel
+    ? resolveClearLabelX(x + tabWidth + 10, guardLabel)
+    : x + tabWidth + 10;
+  const dividerLabelXs = dividers.map((div) =>
+    div.label ? resolveClearLabelX(x + 12, div.label) : x + 12,
+  );
+
   const container: SceneContainer = {
     id: `fragment-${fragmentId}`,
     kind: fragment.operator,
-    label: fragment.branches[0]?.label ?? '',
+    label: guardLabel,
     x,
     y: startY,
     width,
@@ -442,6 +469,8 @@ function layoutFragment(
     metadata: {
       operator: fragment.operator,
       branchLabels: fragment.branches.map((b) => b.label),
+      guardLabelX,
+      dividerLabelXs,
     },
     sourceLine: fragment.sourceLine,
     sourceColumn: fragment.sourceColumn,
@@ -449,6 +478,7 @@ function layoutFragment(
 
   return {
     currentY: endY + FRAGMENT_ROW_GAP,
+    lastEventY: endY,
     messageCount,
     nextNoteId,
     nextFragmentId,
@@ -492,7 +522,9 @@ function stepLayoutItem(
         return state;
       }
       const top = stack[stack.length - 1];
-      const endY = Math.max(state.currentY, top.startY + ACTIVATION_MIN_HEIGHT);
+      const anchorEndY =
+        state.lastEventY !== undefined ? state.lastEventY + 8 : state.currentY;
+      const endY = Math.max(anchorEndY, top.startY + ACTIVATION_MIN_HEIGHT);
       const nextCompleted = appendCompletedActivation(
         state.completedActivations,
         item.participant,
@@ -554,6 +586,92 @@ function closeRemainingActivations(
   return nextCompleted;
 }
 
+function findActiveBarEdgeX(
+  lifeline: SceneLifeline | undefined,
+  y: number,
+  side: 'left' | 'right',
+): number | undefined {
+  if (!lifeline || lifeline.activations.length === 0) return undefined;
+  let deepest: SceneActivationBar | undefined;
+  for (const bar of lifeline.activations) {
+    if (y >= bar.startY && y <= bar.endY) {
+      if (!deepest || bar.depth >= deepest.depth) {
+        deepest = bar;
+      }
+    }
+  }
+  if (!deepest) return undefined;
+  const offsetX = (deepest.depth - 1) * ACTIVATION_DEPTH_OFFSET;
+  return side === 'right'
+    ? lifeline.x + ACTIVATION_BAR_HALF_WIDTH + offsetX
+    : lifeline.x - ACTIVATION_BAR_HALF_WIDTH + offsetX;
+}
+
+function snapConnectorsToActivationEdges(
+  connectors: readonly SceneConnector[],
+  lifelines: readonly SceneLifeline[],
+): readonly SceneConnector[] {
+  const lifelineById = new Map<string, SceneLifeline>(
+    lifelines.map((l) => [l.participantId, l]),
+  );
+
+  return connectors.map((conn) => {
+    if (conn.points.length < 2) return conn;
+    const fromLife = lifelineById.get(conn.fromId);
+    const toLife = lifelineById.get(conn.toId);
+
+    if (conn.metadata?.selfMessage && conn.points.length === 4) {
+      const [p0, p1, p2, p3] = conn.points;
+      const edgeX = findActiveBarEdgeX(fromLife, p0.y, 'right');
+      if (edgeX === undefined) return conn;
+      const dx = edgeX - p0.x;
+      return {
+        ...conn,
+        points: [
+          { x: edgeX, y: p0.y },
+          { x: p1.x + dx, y: p1.y },
+          { x: p2.x + dx, y: p2.y },
+          { x: edgeX, y: p3.y },
+        ],
+        ...(conn.labelPosition
+          ? { labelPosition: { x: conn.labelPosition.x + dx, y: conn.labelPosition.y } }
+          : {}),
+      };
+    }
+
+    const p0 = conn.points[0];
+    const p1 = conn.points[conn.points.length - 1];
+    const goingRight = p1.x >= p0.x;
+    const snappedStartX =
+      findActiveBarEdgeX(fromLife, p0.y, goingRight ? 'right' : 'left') ?? p0.x;
+    const snappedEndX =
+      findActiveBarEdgeX(toLife, p1.y, goingRight ? 'left' : 'right') ?? p1.x;
+
+    if (snappedStartX === p0.x && snappedEndX === p1.x) {
+      return conn;
+    }
+
+    const nextPoints = conn.points.map((pt, idx) => {
+      if (idx === 0) return { x: snappedStartX, y: pt.y };
+      if (idx === conn.points.length - 1) return { x: snappedEndX, y: pt.y };
+      return pt;
+    });
+
+    return {
+      ...conn,
+      points: nextPoints,
+      ...(conn.labelPosition
+        ? {
+            labelPosition: {
+              x: (snappedStartX + snappedEndX) / 2,
+              y: conn.labelPosition.y,
+            },
+          }
+        : {}),
+    };
+  });
+}
+
 function shiftSceneX(
   shiftX: number,
   lifelines: readonly SceneLifeline[],
@@ -580,7 +698,29 @@ function shiftSceneX(
         ? { x: c.labelPosition.x + shiftX, y: c.labelPosition.y }
         : undefined,
     })),
-    containers: containers.map((c) => ({ ...c, x: c.x + shiftX })),
+    containers: containers.map((c) => {
+      const meta = c.metadata;
+      const shiftedMeta = meta
+        ? {
+            ...meta,
+            ...(typeof meta.guardLabelX === 'number'
+              ? { guardLabelX: meta.guardLabelX + shiftX }
+              : {}),
+            ...(Array.isArray(meta.dividerLabelXs)
+              ? {
+                  dividerLabelXs: (meta.dividerLabelXs as readonly number[]).map(
+                    (dx) => dx + shiftX,
+                  ),
+                }
+              : {}),
+          }
+        : undefined;
+      return {
+        ...c,
+        x: c.x + shiftX,
+        ...(shiftedMeta ? { metadata: shiftedMeta } : {}),
+      };
+    }),
   };
 }
 
@@ -656,10 +796,15 @@ export function layoutSequenceDiagram(ir: DiagramIR): SceneGraph {
     sourceColumn: col.sourceColumn,
   }));
 
+  const snappedConnectors = snapConnectorsToActivationEdges(
+    finalState.connectors,
+    rawLifelines,
+  );
+
   const minCandidates: number[] = [
     ...columns.map((col) => col.x - col.width / 2),
     ...finalState.shapes.map((s) => s.x),
-    ...finalState.connectors.flatMap((c) => c.points.map((p) => p.x)),
+    ...snappedConnectors.flatMap((c) => c.points.map((p) => p.x)),
     ...finalState.containers.map((c) => c.x),
   ];
 
@@ -670,7 +815,7 @@ export function layoutSequenceDiagram(ir: DiagramIR): SceneGraph {
     shiftX,
     rawLifelines,
     finalState.shapes,
-    finalState.connectors,
+    snappedConnectors,
     finalState.containers,
   );
 
