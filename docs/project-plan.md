@@ -107,14 +107,14 @@ Merge one green baseline commit on `main` (passing `npm run build` and `npm test
   - [x] **Flowchart:** Query `connected(X)` (`edge(X, _)` or `edge(_, X)`) strictly on leaf `FlowNode`s (never falsely flagging `group` containers). Emit `SEMANTIC` **`warning`** diagnostics (never blocking rendering).
 
 ### D. Custom Layered Graph Layout Engine (`src/renderer/layout/graphLayout.ts`)
-- [ ] Implement a pure FP layout function `(ir: DiagramIR) => SceneGraph` for **State, Flowchart, Class, and ER** diagrams:
-  - [ ] Measure text/compartment dimensions deterministically (node labels, class fields/methods, ER attribute rows).
-  - [ ] Assign topological ranks (BFS/longest-path handling cycles safely) respecting `direction` (`TB`/`BT`/`LR`/`RL`), compute coordinates with padding, expand bounding boxes for `IRGroup` containers (`group`, `composite state`, `package`), and route orthogonal/curved connectors with label midpoints.
+- [x] Implement a pure FP layout function `(ir: DiagramIR) => SceneGraph` for **State, Flowchart, Class, and ER** diagrams:
+  - [x] Measure text/compartment dimensions deterministically (node labels, class fields/methods, ER attribute rows).
+  - [x] Assign topological ranks (BFS/longest-path handling cycles safely) respecting `direction` (`TB`/`BT`/`LR`/`RL`), compute coordinates with padding, expand bounding boxes for `IRGroup` containers (`group`, `composite state`, `package`), and route orthogonal/curved connectors with label midpoints.
 
 ### E. Examples, Formal Spec & Tests (`stateFlowExamples.ts`, `tests/graph.test.ts`)
-- [ ] Write 2 valid Human-Friendly examples (`statechart` with `history state` & `composite state`; `flowchart` with `style`, `theme`, `group`, `when`) + error cases (Lexical, Syntax, Domain mismatch, Non-decision `when`, Undeclared endpoint, Isolated/Unreachable warning).
+- [x] Write 2 valid Human-Friendly examples (`statechart` with `history state` & `composite state`; `flowchart` with `style`, `theme`, `group`, `when`) + error cases (Lexical, Syntax, Domain mismatch, Non-decision `when`, Undeclared endpoint, Isolated/Unreachable warning).
 - [x] Write formal **EBNF**, operator precedence table, and **Token Table** (`docs/dsl-syntax.md`).
-- [ ] Write CLI unit tests (`tests/graph.test.ts`) verifying grammar, Rules 4–5 (including cyclic state loops & composite states), and `graphLayout`.
+- [x] Write CLI unit tests (`tests/graph.test.ts`) verifying grammar, Rules 4–5 (including cyclic state loops & composite states), and `graphLayout` (`19/19` passing).
 
 ---
 
@@ -142,7 +142,7 @@ Merge one green baseline commit on `main` (passing `npm run build` and `npm test
 ### B. Core Compiler Pipeline & Shared Helpers (`SymbolTable.ts`, `SyntaxErrorListener.ts`, `compiler.ts`)
 - [x] **`SymbolTable.ts` (Persistent Scope Tree):** Differentiate **diagram-global IDs** (states, nodes, classes, interfaces, enums, entities, participants) from **container-scoped members** (`Class::field`, `Class::method`, `Entity::attr` so `Customer.id` and `Order.id` never falsely collide), while retaining nested scopes and exact `(line, column, metadata)`. *(Đã merge vào `main` @ `0e29742`)*
 - [x] **`SyntaxErrorListener.ts`:** Attach dedicated `'LEXICAL'` listener to `DiagramDSLLexer` and `'SYNTAX'` listener to `DiagramDSLParser` with exact `line`, `column`, and `endColumn`. *(Đã merge vào `main` @ `0e29742`)*
-- [x] **`compiler.ts` (Pure FP Pipeline):** Orchestrate `pipe(lexAndParse, buildParseTree, runPureHandlers, runValidators, runLayoutEngine)` (đã nối `classHandler`, `erHandler`, `sequenceHandler`, `oopErValidator`, `sequenceValidator`, `sequenceLayout`; chờ nhánh Anh Thế để nối nốt `stateHandler`, `flowchartHandler`, `graphValidator`, `graphLayout`); provide shared pure helpers for `commonTransition` and `noteStatement` (enforcing domain rules: `note over A, B` valid only in `sequence`; `note left of`/`right of` single target in `state`; rejected in `flowchart`/`er`). *(Đã merge vào `main` @ `0e29742`)*
+- [x] **`compiler.ts` (Pure FP Pipeline):** Orchestrate `pipe(lexAndParse, buildParseTree, runPureHandlers, runValidators, runLayoutEngine)` (đã nối đầy đủ cả 5 domain: `stateHandler`, `flowchartHandler`, `classHandler`, `erHandler`, `sequenceHandler`, `graphValidator`, `oopErValidator`, `sequenceValidator`, `graphLayout`, `sequenceLayout`); provide shared pure helpers for `commonTransition` and `noteStatement` (enforcing domain rules: `note over A, B` valid only in `sequence`; `note left of`/`right of` single target in `state`; rejected in `flowchart`/`er`). *(Đã hoàn tất tích hợp trên `integration/merge-grammar-graph-layout`)*
 
 ### C. Pure Class & ER Handlers + Semantic Rules 1, 2, 3 (`classHandler.ts`, `erHandler.ts`, `oopErValidator.ts`)
 - [x] **`classHandler.ts` & `erHandler.ts`:** Pure functions emitting `DiagramIR` (class compartments with stereotypes, generics `<T>`, fields/methods; ER tables with `"Alias"` and `PK`/`FK`/`UK` badges) and LP facts (`concreteClass`, `abstractClass`, `extends`, `implements`, `declaresMethod`, `entity`, `entityAttr`, `fkRef`). *(Đã merge vào `main` @ `0e29742`)*
@@ -174,9 +174,9 @@ Merge one green baseline commit on `main` (passing `npm run build` and `npm test
   - [x] Use **structured FP `reduce`** over `IRSequenceItem` trees — forking immutable depth maps across `alt`/`else`/`opt` branches so `alt ... activate API ... else ... activate API ... end` does not double-count depth. Emit `SEMANTIC` **error** on `deactivate` at depth `0`, `SEMANTIC` **warning** for active participants left open at end, and `SEMANTIC` **error** for undeclared participants in `activate`/`deactivate`/`note`/messages (post-pass).
 - [x] **`ParseTreeBuilder.ts` (Pure Recursion):** Recursively map ANTLR's live `ParseTree` (`ParserRuleContext` / `TerminalNode`) into immutable `ParseTreeNode` trees.
 - [x] **Sequence Examples & CLI Unit Tests (`sequenceExamples.ts`, `tests/sequence.test.ts`, `tests/renderer.test.ts`, `tests/ide.test.ts`):** Write valid Human-Friendly Sequence presets (`autonumber`, `actor`, `participant`, `boundary`, `control`, `database`, `alt`/`else`, `par`/`and`, `loop`, `opt`, `activate`/`deactivate`, `note over`) + error/warning cases, and add CLI unit + E2E integration tests covering `ParseTreeBuilder`, `sequenceHandler`, Rule 6, `sequenceLayout`, SVG renderer, IDE components, and live `compileDSL` across Sequence + Class/ER (`57/57` passing, `85/85` total).
-- [ ] **Combined Example Registry (`src/examples/index.ts`):**
+- [x] **Combined Example Registry (`src/examples/index.ts`):**
   - [x] **Giai đoạn 1 (B1):** Export unified registry combining `classErExamples.ts` (2 valid + 6 error demos), `sequenceExamples.ts` (2 valid + 3 error/warning demos), và 2 fallback Flowchart/State từ `defaultExamples.ts`, nối vào `App.tsx`/`Navbar.tsx`.
-  - [ ] **Giai đoạn 2 (B2):** Thay 2 fallback Flowchart/State bằng `stateFlowExamples.ts` *(chờ merge nhánh Anh Thế `feature/grammar-graph-layout`)*.
+  - [x] **Giai đoạn 2 (B2):** Thay 2 fallback Flowchart/State bằng `stateFlowExamples.ts` (tổng 6 valid presets đủ 5 domain + 15 error/warning demos; `104/104` tests passing).
 
 ### B. Sequence Timeline Layout & Native SVG Renderer (`sequenceLayout.ts`, `shapes/`, `SvgDiagramCanvas.tsx`)
 - [x] **`sequenceLayout.ts`:** Pure FP layout `(ir: DiagramIR) => SceneGraph` computing participant columns, dashed vertical lifelines, message arrow rows (with optional autonumbering), activation highlight bars, note boxes (spanning single or multiple lifelines), and nested `alt`/`else`/`par`/`and`/`loop`/`opt` fragment frames.

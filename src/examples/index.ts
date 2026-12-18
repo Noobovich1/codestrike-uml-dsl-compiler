@@ -1,4 +1,3 @@
-import { FALLBACK_FLOW_STATE_EXAMPLES } from '../components/defaultExamples';
 import {
   CLASS_ER_ERROR_EXAMPLES,
   CLASS_ER_EXAMPLES,
@@ -9,6 +8,12 @@ import {
   SEQUENCE_EXAMPLES,
   SEQUENCE_VALID_EXAMPLES,
 } from './sequenceExamples';
+import {
+  STATE_FLOW_ERROR_EXAMPLES,
+  STATE_FLOW_EXAMPLES,
+  VALID_FLOWCHART_EXAMPLE,
+  VALID_STATE_EXAMPLE,
+} from './stateFlowExamples';
 import type { ExampleCase } from './types';
 
 export type { ExampleCase } from './types';
@@ -19,15 +24,21 @@ export {
   SEQUENCE_ERROR_EXAMPLES,
   SEQUENCE_EXAMPLES,
   SEQUENCE_VALID_EXAMPLES,
+  STATE_FLOW_ERROR_EXAMPLES,
+  STATE_FLOW_EXAMPLES,
+  VALID_FLOWCHART_EXAMPLE,
+  VALID_STATE_EXAMPLE,
 };
 
 export const VALID_EXAMPLES: readonly ExampleCase[] = [
-  ...FALLBACK_FLOW_STATE_EXAMPLES,
+  VALID_FLOWCHART_EXAMPLE,
+  VALID_STATE_EXAMPLE,
   ...CLASS_ER_VALID_EXAMPLES,
   ...SEQUENCE_VALID_EXAMPLES,
 ];
 
 export const ERROR_EXAMPLES: readonly ExampleCase[] = [
+  ...STATE_FLOW_ERROR_EXAMPLES,
   ...CLASS_ER_ERROR_EXAMPLES,
   ...SEQUENCE_ERROR_EXAMPLES,
 ];

@@ -202,7 +202,7 @@ describe('IDE Components (Navbar, DiagnosticsAndSymbols, ParseTreeViewer)', () =
     const validCount = ALL_EXAMPLES.filter((e: ExampleCase) => e.category === 'valid').length;
     const errorCount = ALL_EXAMPLES.filter((e: ExampleCase) => e.category === 'error').length;
     expect(validCount).toBe(6);
-    expect(errorCount).toBe(9);
+    expect(errorCount).toBe(15);
 
     const html = renderToStaticMarkup(
       createElement(Navbar, {
@@ -269,10 +269,10 @@ describe('IDE Components (Navbar, DiagnosticsAndSymbols, ParseTreeViewer)', () =
 });
 
 describe('Example Registry (src/examples/index.ts) & Live compileDSL Integration', () => {
-  it('merges all 5 domains in VALID_EXAMPLES and all 9 Class/ER + Sequence demos in ERROR_EXAMPLES with unique IDs', () => {
+  it('merges all 5 domains in VALID_EXAMPLES and all 15 State/Flow + Class/ER + Sequence demos in ERROR_EXAMPLES with unique IDs', () => {
     expect(ALL_EXAMPLES.length).toBe(VALID_EXAMPLES.length + ERROR_EXAMPLES.length);
     expect(VALID_EXAMPLES.length).toBe(6);
-    expect(ERROR_EXAMPLES.length).toBe(9);
+    expect(ERROR_EXAMPLES.length).toBe(15);
     expect(DEFAULT_EXAMPLE.id).toBe('sequence-payment-gateway');
 
     const ids = ALL_EXAMPLES.map((e) => e.id);
@@ -281,21 +281,22 @@ describe('Example Registry (src/examples/index.ts) & Live compileDSL Integration
     const validDomains = new Set(VALID_EXAMPLES.map((e) => e.diagramType));
     expect(validDomains).toEqual(new Set(['flowchart', 'state', 'class', 'er', 'sequence']));
 
+    const stateFlowErrors = ERROR_EXAMPLES.filter(
+      (e) => e.diagramType === 'flowchart' || e.diagramType === 'state',
+    );
     const classErErrors = ERROR_EXAMPLES.filter(
       (e) => e.diagramType === 'class' || e.diagramType === 'er',
     );
     const sequenceErrors = ERROR_EXAMPLES.filter((e) => e.diagramType === 'sequence');
+    expect(stateFlowErrors).toHaveLength(6);
     expect(classErErrors).toHaveLength(6);
     expect(sequenceErrors).toHaveLength(3);
   });
 
-  it('compiles all valid Sequence, Class, and ER presets cleanly via compileDSL', () => {
-    const activeValid = VALID_EXAMPLES.filter(
-      (e) => e.diagramType === 'sequence' || e.diagramType === 'class' || e.diagramType === 'er',
-    );
-    expect(activeValid).toHaveLength(4);
+  it('compiles all valid presets across all 5 domains cleanly via compileDSL into SceneGraph', () => {
+    expect(VALID_EXAMPLES).toHaveLength(6);
 
-    for (const ex of activeValid) {
+    for (const ex of VALID_EXAMPLES) {
       const res = compileDSL(ex.code);
       expect(res.success, `${ex.id} should compile cleanly`).toBe(true);
       expect(res.diagnostics.filter((d) => d.severity === 'error')).toHaveLength(0);
@@ -303,22 +304,35 @@ describe('Example Registry (src/examples/index.ts) & Live compileDSL Integration
       expect(res.diagramIR).toBeDefined();
       expect(res.symbolTable.length).toBeGreaterThan(0);
       expect(res.logicFacts.length).toBeGreaterThan(0);
-      if (ex.diagramType === 'sequence') {
-        expect(res.sceneGraph, `${ex.id} should produce a SceneGraph`).toBeDefined();
-      }
+      expect(res.sceneGraph, `${ex.id} should produce a SceneGraph`).toBeDefined();
     }
   });
 
-  it('produces expected SEMANTIC diagnostics for every Class/ER and Sequence error/warning demo', () => {
+  it('produces expected diagnostics for every State/Flow, Class/ER, and Sequence error/warning demo', () => {
+    const warningIds = new Set([
+      'sequence-warning-unclosed-activation',
+      'warning-rule5-unreachable-isolated',
+    ]);
+
     for (const ex of ERROR_EXAMPLES) {
       const res = compileDSL(ex.code);
       expect(res.parseTreeRoot).toBeDefined();
-      if (ex.id === 'sequence-warning-unclosed-activation') {
-        expect(res.success).toBe(true);
-        expect(res.sceneGraph).toBeDefined();
+      if (warningIds.has(ex.id)) {
+        expect(res.success, `${ex.id} warning should not block rendering`).toBe(true);
+        expect(res.sceneGraph, `${ex.id} should still render SceneGraph`).toBeDefined();
         expect(
           res.diagnostics.some((d) => d.type === 'SEMANTIC' && d.severity === 'warning'),
         ).toBe(true);
+      } else if (ex.id === 'error-lexical-char') {
+        expect(res.success).toBe(false);
+        expect(res.diagnostics.some((d) => d.type === 'LEXICAL' && d.severity === 'error')).toBe(
+          true,
+        );
+      } else if (ex.id === 'error-syntax-missing-end') {
+        expect(res.success).toBe(false);
+        expect(res.diagnostics.some((d) => d.type === 'SYNTAX' && d.severity === 'error')).toBe(
+          true,
+        );
       } else {
         expect(res.success, `${ex.id} should fail compilation`).toBe(false);
         expect(
