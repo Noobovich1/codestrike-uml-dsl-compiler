@@ -3,6 +3,7 @@ import type {
   IRGroup,
   IRNode,
   LogicFact,
+  SymbolEntry,
   ValidatorFn,
 } from '../core/ast';
 import { all, any, filter, map, pipe } from '../fp/combinators';
@@ -144,19 +145,26 @@ function computeCycleSafeConnected(kb: KnowledgeBase): ReadonlySet<string> {
 }
 
 function validateUndeclaredEndpoints(
-  edges: readonly { readonly from: string; readonly to: string; readonly sourceLine: number; readonly sourceColumn: number }[],
+  edges: readonly {
+    readonly from: string;
+    readonly to: string;
+    readonly kind: string;
+    readonly sourceLine: number;
+    readonly sourceColumn: number;
+  }[],
   declaredNames: ReadonlySet<string>,
 ): readonly CompilerDiagnostic[] {
   const diagnostics: CompilerDiagnostic[] = [];
   for (const edge of edges) {
-    for (const endpoint of [edge.from, edge.to]) {
+    const endpointsToCheck = edge.kind === 'note-link' ? [edge.to] : [edge.from, edge.to];
+    for (const endpoint of endpointsToCheck) {
       if (!declaredNames.has(endpoint)) {
         diagnostics.push({
           type: 'SEMANTIC',
           severity: SEMANTIC_ERROR,
           line: edge.sourceLine,
           column: edge.sourceColumn,
-          message: `Undeclared endpoint '${endpoint}' in transition from '${edge.from}' to '${edge.to}'.`,
+          message: `Undeclared endpoint '${endpoint}' in ${edge.kind === 'note-link' ? 'note target' : `transition from '${edge.from}' to '${edge.to}'`}.`,
         });
       }
     }
@@ -211,11 +219,12 @@ function validateReachabilityAndIsolation(
   const kb = createKnowledgeBase(logicFacts, GRAPH_REACHABILITY_RULES);
 
   if (diagramType === 'state') {
+    const stateNodes = nodes.filter((node) => node.kind !== 'note');
     const hasInitial = any<LogicFact>((f) => f.predicate === 'initial')(logicFacts);
     if (hasInitial) {
       const reachable = computeCycleSafeReachable(kb);
       return pipe(
-        nodes,
+        stateNodes,
         filter((node) => !reachable.has(node.id)),
         map((node): CompilerDiagnostic => ({
           type: 'SEMANTIC',
@@ -229,7 +238,7 @@ function validateReachabilityAndIsolation(
 
     const connected = computeCycleSafeConnected(kb);
     return pipe(
-      nodes,
+      stateNodes,
       filter((node) => !connected.has(node.id)),
       map((node): CompilerDiagnostic => ({
         type: 'SEMANTIC',
@@ -259,6 +268,27 @@ function validateReachabilityAndIsolation(
   );
 }
 
+function validateDuplicateSymbols(
+  symbolTable: readonly SymbolEntry[],
+): readonly CompilerDiagnostic[] {
+  const seen = new Set<string>();
+  const diagnostics: CompilerDiagnostic[] = [];
+  for (const sym of symbolTable) {
+    if (seen.has(sym.name)) {
+      diagnostics.push({
+        type: 'SEMANTIC',
+        severity: SEMANTIC_ERROR,
+        line: sym.line,
+        column: sym.column,
+        message: `Duplicate declaration: '${sym.name}' is already defined.`,
+      });
+    } else {
+      seen.add(sym.name);
+    }
+  }
+  return diagnostics;
+}
+
 export const graphValidator: ValidatorFn = (input): readonly CompilerDiagnostic[] => {
   const { diagramIR, symbolTable, logicFacts } = input;
   const { diagramType, edges, nodes, groups } = diagramIR;
@@ -269,6 +299,7 @@ export const graphValidator: ValidatorFn = (input): readonly CompilerDiagnostic[
 
   const declaredNames = new Set(symbolTable.map((s) => s.name));
 
+  const duplicateDiagnostics = validateDuplicateSymbols(symbolTable);
   const endpointDiagnostics = validateUndeclaredEndpoints(edges, declaredNames);
   const branchDiagnostics =
     diagramType === 'flowchart'
@@ -282,6 +313,7 @@ export const graphValidator: ValidatorFn = (input): readonly CompilerDiagnostic[
   );
 
   return [
+    ...duplicateDiagnostics,
     ...endpointDiagnostics,
     ...branchDiagnostics,
     ...reachabilityDiagnostics,

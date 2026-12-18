@@ -11,74 +11,65 @@ import {
   DiagramDSLParser,
   type ProgramContext,
   type DiagramHeaderContext,
-  type DiagramTypeContext,
-  type HeaderOptionContext,
-  type DirectionOptionContext,
   type StatementContext,
-  type StateStatementContext,
-  type StateDeclContext,
-  type CompositeDeclContext,
-  type PseudoDeclContext,
-  type FlowchartStatementContext,
-  type NodeDeclContext,
-  type GroupDeclContext,
-  type FlowEdgeContext,
-  type ClassStatementContext,
-  type PackageDeclContext,
-  type ClassDeclContext,
-  type InterfaceDeclContext,
-  type EnumDeclContext,
-  type ClassRelationContext,
-  type ErStatementContext,
-  type EntityDeclContext,
-  type ErRelationContext,
-  type SequenceStatementContext,
-  type ParticipantDeclContext,
-  type ActivationStmtContext,
-  type LoopBlockContext,
-  type OptBlockContext,
-  type AltBlockContext,
-  type ParBlockContext,
-  type CommonTransitionContext,
   type NoteStatementContext,
-  type ExprContext,
 } from '../../generated/DiagramDSLParser';
 import { DiagramDSLVisitor } from '../../generated/DiagramDSLVisitor';
 import type {
   CompilationResult,
   CompilerDiagnostic,
+  DiagnosticType,
   DiagramDirection,
   DiagramKind,
   DiagramIR,
   DiagramTheme,
+  HandlerContext,
   HandlerOutput,
+  IREdge,
+  IRNode,
+  IRSequenceNote,
+  LogicFact,
+  NoteInput,
   SymbolEntry,
+  TransitionInput,
 } from './ast';
-import { EMPTY_HANDLER_OUTPUT, checkDomain } from './fp/combinators';
+import { EMPTY_HANDLER_OUTPUT } from './ast';
+import { checkDomain, pipe, whenNoSyntaxErrors } from '../fp/combinators';
+import { fact } from '../logic/logicEngine';
+import { handleStateHandler } from '../handlers/stateHandler';
 import {
-  handleStateHandler,
-} from './handlers/stateHandler';
-import {
+  handleFlowDatabaseDecl,
   handleFlowchartHandler,
-} from './handlers/flowchartHandler';
-import { graphValidator } from './validators/graphValidator';
+} from '../handlers/flowchartHandler';
+import { graphValidator } from '../validators/graphValidator';
+import { graphLayout } from '../../renderer/layout/graphLayout';
+import type { SceneGraph } from '../../renderer/sceneTypes';
 
-class SyntaxErrorListener extends BaseErrorListener {
-  public errors: CompilerDiagnostic[] = [];
+class TypedSyntaxErrorListener extends BaseErrorListener {
+  public readonly errors: CompilerDiagnostic[] = [];
+  private readonly diagnosticType: DiagnosticType;
+
+  public constructor(diagnosticType: DiagnosticType) {
+    super();
+    this.diagnosticType = diagnosticType;
+  }
 
   public override syntaxError<S extends Token, _T extends ATNSimulator>(
     _recognizer: unknown,
-    _offendingSymbol: S | null,
+    offendingSymbol: S | null,
     line: number,
     charPositionInLine: number,
     msg: string,
     _e: RecognitionException | null,
   ): void {
+    const startCol = charPositionInLine + 1;
+    const tokenLen = offendingSymbol?.text?.length ?? 1;
     this.errors.push({
       line,
-      column: charPositionInLine + 1,
+      column: startCol,
+      endColumn: startCol + Math.max(1, tokenLen),
       message: msg,
-      type: 'SYNTAX',
+      type: this.diagnosticType,
       severity: 'error',
     });
   }
@@ -88,7 +79,7 @@ const cleanStr = (raw?: string | null): string =>
   raw ? raw.replace(/^"|"$/g, '') : '';
 
 const parseDiagramType = (raw: string): DiagramKind => {
-  const map: Record<string, DiagramKind> = {
+  const map: Readonly<Record<string, DiagramKind>> = {
     flowchart: 'flowchart',
     statechart: 'state',
     classdiagram: 'class',
@@ -102,29 +93,175 @@ const parseDirection = (raw?: string): DiagramDirection => {
   switch (raw) {
     case 'TB':
     case 'top to bottom':
+    case 'toptobottom':
+    case 'vertical':
       return 'TB';
     case 'BT':
     case 'bottom to top':
+    case 'bottomtotop':
       return 'BT';
     case 'LR':
     case 'left to right':
+    case 'lefttoright':
+    case 'horizontal':
       return 'LR';
     case 'RL':
     case 'right to left':
+    case 'righttoleft':
       return 'RL';
-    case 'vertical':
-      return 'TB';
-    case 'horizontal':
-      return 'LR';
     default:
       return 'TB';
   }
 };
 
 const parseTheme = (raw?: string): DiagramTheme => {
-  const valid: DiagramTheme[] = ['default', 'neutral', 'dark', 'forest', 'base'];
+  const valid: readonly DiagramTheme[] = [
+    'default',
+    'neutral',
+    'dark',
+    'forest',
+    'base',
+  ];
   return valid.includes(raw as DiagramTheme) ? (raw as DiagramTheme) : 'default';
 };
+
+const parseNotePosition = (
+  ctx: NoteStatementContext,
+): 'left of' | 'right of' | 'over' => {
+  const raw = ctx.notePosition().getText();
+  if (raw === 'leftof') return 'left of';
+  if (raw === 'rightof') return 'right of';
+  return 'over';
+};
+
+export const createTransitionHandler =
+  (diagramType: DiagramKind) =>
+  (input: TransitionInput): HandlerOutput => {
+    const diagnostics = checkDomain(['state', 'flowchart', 'sequence'])(
+      diagramType,
+      'transition',
+      input.line,
+      input.column,
+    );
+
+    const edge: IREdge = {
+      id: `${input.from}${input.dashed ? '-->' : '->'}${input.to}@${input.line}:${input.column}`,
+      from: input.from,
+      to: input.to,
+      kind: 'transition',
+      ...(input.dashed ? { dashed: true } : {}),
+      ...(input.label ? { label: input.label } : {}),
+      ...(input.guard ? { guard: input.guard } : {}),
+      ...(input.action ? { action: input.action } : {}),
+      sourceLine: input.line,
+      sourceColumn: input.column,
+    };
+
+    const facts: readonly LogicFact[] = [
+      fact('edge', [input.from, input.to], input.line, input.column),
+    ];
+
+    return {
+      ...EMPTY_HANDLER_OUTPUT,
+      edges: [edge],
+      diagnostics,
+      facts,
+    };
+  };
+
+export const createNoteHandler =
+  (diagramType: DiagramKind) =>
+  (input: NoteInput): HandlerOutput => {
+    const domainDiagnostics = checkDomain(['state', 'sequence'])(
+      diagramType,
+      'note',
+      input.line,
+      input.column,
+    );
+    if (domainDiagnostics.length > 0) {
+      return {
+        ...EMPTY_HANDLER_OUTPUT,
+        diagnostics: domainDiagnostics,
+      };
+    }
+
+    if (diagramType === 'state' && input.position === 'over') {
+      return {
+        ...EMPTY_HANDLER_OUTPUT,
+        diagnostics: [
+          {
+            type: 'SEMANTIC',
+            severity: 'error',
+            line: input.line,
+            column: input.column,
+            message: `Domain Error: 'note over' is only valid inside a 'sequence' diagram.`,
+          },
+        ],
+      };
+    }
+
+    if (diagramType === 'state' && input.targets.length !== 1) {
+      return {
+        ...EMPTY_HANDLER_OUTPUT,
+        diagnostics: [
+          {
+            type: 'SEMANTIC',
+            severity: 'error',
+            line: input.line,
+            column: input.column,
+            message: `'note ${input.position}' in statechart must target a single state.`,
+          },
+        ],
+      };
+    }
+
+    if (diagramType === 'sequence') {
+      const seqNote: IRSequenceNote = {
+        kind: 'note',
+        position: input.position,
+        targets: input.targets,
+        text: input.text,
+        sourceLine: input.line,
+        sourceColumn: input.column,
+      };
+      return {
+        ...EMPTY_HANDLER_OUTPUT,
+        sequenceItems: [seqNote],
+      };
+    }
+
+    const target = input.targets[0] ?? '';
+    const noteNode: IRNode = {
+      id: `__note_${input.line}_${input.column}`,
+      label: input.text,
+      kind: 'note',
+      metadata: {
+        position: input.position,
+        targets: input.targets,
+      },
+      sourceLine: input.line,
+      sourceColumn: input.column,
+    };
+
+    const noteEdge: IREdge = {
+      id: `__note_link_${input.line}_${input.column}`,
+      from: noteNode.id,
+      to: target,
+      kind: 'note-link',
+      dashed: true,
+      sourceLine: input.line,
+      sourceColumn: input.column,
+    };
+
+    return {
+      ...EMPTY_HANDLER_OUTPUT,
+      nodes: [noteNode],
+      edges: [noteEdge],
+      facts: [
+        fact('note', [input.position, ...input.targets], input.line, input.column),
+      ],
+    };
+  };
 
 class DiagramBuilderVisitor extends DiagramDSLVisitor<void> {
   public diagramType: DiagramKind = 'state';
@@ -132,10 +269,17 @@ class DiagramBuilderVisitor extends DiagramDSLVisitor<void> {
   public direction: DiagramDirection = 'TB';
   public theme: DiagramTheme = 'default';
   public autonumber = false;
-  public symbolTable: SymbolEntry[] = [];
-  public logicFacts: { predicate: string; args: readonly string[]; line?: number; column?: number }[] = [];
-  public diagnostics: CompilerDiagnostic[] = [];
   public handlerOutput: HandlerOutput = EMPTY_HANDLER_OUTPUT;
+
+  private makeHandlerContext(scope = 'global', parentId?: string): HandlerContext {
+    return {
+      diagramType: this.diagramType,
+      currentScope: scope,
+      ...(parentId ? { parentId } : {}),
+      handleTransition: createTransitionHandler(this.diagramType),
+      handleNote: createNoteHandler(this.diagramType),
+    };
+  }
 
   public override visitProgram = (ctx: ProgramContext): void => {
     this.visit(ctx.diagramHeader());
@@ -147,7 +291,7 @@ class DiagramBuilderVisitor extends DiagramDSLVisitor<void> {
   public override visitDiagramHeader = (ctx: DiagramHeaderContext): void => {
     const typeCtx = ctx.diagramType();
     this.diagramType = parseDiagramType(typeCtx.getText());
-    this.title = cleanStr(ctx.STRING().text);
+    this.title = cleanStr(ctx.STRING().getText());
 
     for (const opt of ctx.headerOption()) {
       const dir = opt.directionOption();
@@ -167,63 +311,96 @@ class DiagramBuilderVisitor extends DiagramDSLVisitor<void> {
   };
 
   public override visitStatement = (ctx: StatementContext): void => {
-    const domainCheck = (allowed: readonly DiagramKind[], construct: string) =>
-      checkDomain(allowed, construct, ctx.start?.line ?? 1, ctx.start?.charPositionInLine ?? 0)(this.diagramType);
+    const line = ctx.start?.line ?? 1;
+    const column = (ctx.start?.column ?? 0) + 1;
+    const handlerCtx = this.makeHandlerContext();
 
     if (ctx.stateStatement()) {
-      const d = domainCheck(['state'], 'state statement');
-      if (d.length > 0) {
-        this.diagnostics.push(...d);
-        return;
-      }
-      const out = handleStateHandler(ctx.stateStatement(), {
-        diagramType: this.diagramType,
-        currentScope: 'global',
-        handleTransition: () => EMPTY_HANDLER_OUTPUT,
-        handleNote: () => EMPTY_HANDLER_OUTPUT,
-      });
-      this.mergeOutput(out);
+      this.mergeOutput(handleStateHandler(ctx.stateStatement()!, handlerCtx));
       return;
     }
+
     if (ctx.flowchartStatement()) {
-      const d = domainCheck(['flowchart'], 'flowchart statement');
-      if (d.length > 0) {
-        this.diagnostics.push(...d);
-        return;
-      }
-      const out = handleFlowchartHandler(ctx.flowchartStatement(), {
-        diagramType: this.diagramType,
-        currentScope: 'global',
-        handleTransition: () => EMPTY_HANDLER_OUTPUT,
-        handleNote: () => EMPTY_HANDLER_OUTPUT,
-      });
-      this.mergeOutput(out);
+      this.mergeOutput(
+        handleFlowchartHandler(ctx.flowchartStatement()!, handlerCtx),
+      );
       return;
     }
+
     if (ctx.databaseDecl()) {
-      const d = domainCheck(['flowchart', 'sequence'], 'database');
-      if (d.length > 0) {
-        this.diagnostics.push(...d);
+      const dbCtx = ctx.databaseDecl()!;
+      if (this.diagramType === 'flowchart') {
+        this.mergeOutput(handleFlowDatabaseDecl(dbCtx, handlerCtx));
         return;
       }
-    }
-    if (ctx.classStatement() || ctx.erStatement() || ctx.sequenceStatement()) {
-      // Handled by Anh Đình / Anh Gia in their branches; emit diagnostics placeholder.
+      if (this.diagramType === 'sequence') {
+        const name = dbCtx._name?.text ?? '';
+        const label = cleanStr(dbCtx._label?.text) || name;
+        const symbol: SymbolEntry = {
+          name,
+          kind: 'Sequence(database)',
+          scope: 'global',
+          line,
+          column,
+        };
+        const node: IRNode = {
+          id: name,
+          label,
+          kind: 'database',
+          sourceLine: line,
+          sourceColumn: column,
+        };
+        this.mergeOutput({
+          ...EMPTY_HANDLER_OUTPUT,
+          nodes: [node],
+          symbols: [symbol],
+          facts: [fact('participant', [name, 'database'], line, column)],
+        });
+        return;
+      }
+      const diagnostics = checkDomain(['flowchart', 'sequence'])(
+        this.diagramType,
+        'database',
+        line,
+        column,
+      );
+      this.mergeOutput({ ...EMPTY_HANDLER_OUTPUT, diagnostics });
       return;
     }
-    if (ctx.commonTransition()) {
-      const d = domainCheck(['state', 'flowchart', 'sequence'], 'transition');
-      if (d.length > 0) {
-        this.diagnostics.push(...d);
-        return;
-      }
+
+    if (ctx.classStatement() || ctx.erStatement() || ctx.sequenceStatement()) {
+      // Handled by Anh Đình / Anh Gia in their branches.
+      return;
     }
+
+    if (ctx.commonTransition()) {
+      const t = ctx.commonTransition()!;
+      this.mergeOutput(
+        handlerCtx.handleTransition({
+          from: t._from_?.text ?? '',
+          to: t._to?.text ?? '',
+          dashed: t._arrow?.text === '-->',
+          guard: t._guard?.getText(),
+          label: cleanStr(t._label?.text) || undefined,
+          action: cleanStr(t._action?.text) || undefined,
+          line,
+          column,
+        }),
+      );
+      return;
+    }
+
     if (ctx.noteStatement()) {
-      const d = domainCheck(['state', 'flowchart', 'sequence'], 'note');
-      if (d.length > 0) {
-        this.diagnostics.push(...d);
-        return;
-      }
+      const n = ctx.noteStatement()!;
+      this.mergeOutput(
+        handlerCtx.handleNote({
+          position: parseNotePosition(n),
+          targets: n.ID().map((idNode) => idNode.getText()),
+          text: cleanStr(n.STRING().getText()),
+          line,
+          column,
+        }),
+      );
     }
   };
 
@@ -237,30 +414,67 @@ class DiagramBuilderVisitor extends DiagramDSLVisitor<void> {
       diagnostics: [...this.handlerOutput.diagnostics, ...out.diagnostics],
       facts: [...this.handlerOutput.facts, ...out.facts],
     };
-    this.symbolTable = this.handlerOutput.symbols;
-    this.logicFacts = this.handlerOutput.facts;
-    this.diagnostics = [...this.diagnostics, ...out.diagnostics];
-  };
+  }
 }
 
+interface PipelineState {
+  readonly diagramIR: DiagramIR;
+  readonly symbolTable: readonly SymbolEntry[];
+  readonly logicFacts: readonly LogicFact[];
+  readonly diagnostics: readonly CompilerDiagnostic[];
+  readonly sceneGraph?: SceneGraph;
+}
+
+const runSemanticValidation = (state: PipelineState): PipelineState => {
+  const validatorDiagnostics = graphValidator({
+    diagramIR: state.diagramIR,
+    symbolTable: state.symbolTable,
+    logicFacts: state.logicFacts,
+  });
+
+  return {
+    ...state,
+    diagnostics: [...state.diagnostics, ...validatorDiagnostics],
+  };
+};
+
+const runLayoutPass = (state: PipelineState): PipelineState => {
+  const { diagramType } = state.diagramIR;
+  if (
+    diagramType === 'state' ||
+    diagramType === 'flowchart' ||
+    diagramType === 'class' ||
+    diagramType === 'er'
+  ) {
+    return {
+      ...state,
+      sceneGraph: graphLayout(state.diagramIR),
+    };
+  }
+  return state;
+};
+
 export function compileDSL(sourceCode: string): CompilationResult {
-  const errorListener = new SyntaxErrorListener();
+  const lexicalListener = new TypedSyntaxErrorListener('LEXICAL');
+  const syntaxListener = new TypedSyntaxErrorListener('SYNTAX');
 
   const inputStream = CharStream.fromString(sourceCode);
   const lexer = new DiagramDSLLexer(inputStream);
   lexer.removeErrorListeners();
-  lexer.addErrorListener(errorListener);
+  lexer.addErrorListener(lexicalListener);
 
   const tokenStream = new CommonTokenStream(lexer);
   const parser = new DiagramDSLParser(tokenStream);
   parser.removeErrorListeners();
-  parser.addErrorListener(errorListener);
+  parser.addErrorListener(syntaxListener);
 
   const tree = parser.program();
   const parseTreeString = tree.toStringTree(parser.ruleNames, parser);
 
+  const syntaxDiagnostics = [...lexicalListener.errors, ...syntaxListener.errors];
+
   const visitor = new DiagramBuilderVisitor();
-  if (errorListener.errors.length === 0) {
+  if (syntaxDiagnostics.length === 0) {
     visitor.visit(tree);
   }
 
@@ -276,30 +490,36 @@ export function compileDSL(sourceCode: string): CompilationResult {
     sequenceItems: visitor.handlerOutput.sequenceItems,
   };
 
-  const validatorDiagnostics = graphValidator({
+  const initialState: PipelineState = {
     diagramIR,
-    symbolTable: visitor.symbolTable,
-    logicFacts: visitor.logicFacts,
-  });
+    symbolTable: visitor.handlerOutput.symbols,
+    logicFacts: visitor.handlerOutput.facts,
+    diagnostics: [...syntaxDiagnostics, ...visitor.handlerOutput.diagnostics],
+  };
 
-  const allDiagnostics = [
-    ...errorListener.errors,
-    ...visitor.diagnostics,
-    ...validatorDiagnostics,
-  ];
+  const finalState = pipe(
+    initialState,
+    whenNoSyntaxErrors(runSemanticValidation),
+    whenNoSyntaxErrors((state) =>
+      state.diagnostics.some((d) => d.severity === 'error')
+        ? state
+        : runLayoutPass(state),
+    ),
+  );
 
   return {
-    success: allDiagnostics.every((d) => d.severity !== 'error'),
+    success: finalState.diagnostics.every((d) => d.severity !== 'error'),
     diagramType: visitor.diagramType,
-    diagramIR,
+    diagramIR: finalState.diagramIR,
+    ...(finalState.sceneGraph ? { sceneGraph: finalState.sceneGraph } : {}),
     parseTreeRoot: {
       name: 'program',
       kind: 'rule',
       text: parseTreeString,
       children: [],
     },
-    diagnostics: allDiagnostics,
-    symbolTable: visitor.symbolTable,
-    logicFacts: visitor.logicFacts,
+    diagnostics: finalState.diagnostics,
+    symbolTable: finalState.symbolTable,
+    logicFacts: finalState.logicFacts,
   };
 }
