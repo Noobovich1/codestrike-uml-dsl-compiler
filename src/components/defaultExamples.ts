@@ -1,10 +1,10 @@
 import type { ExampleCase } from '../examples/types';
-import {
-  SEQUENCE_ERROR_EXAMPLES,
-  SEQUENCE_VALID_EXAMPLES,
-} from '../examples/sequenceExamples';
 
-export const DEFAULT_EXAMPLES: readonly ExampleCase[] = [
+/**
+ * Temporary fallback valid presets for Flowchart and Statechart until
+ * `src/examples/stateFlowExamples.ts` lands from `feature/grammar-graph-layout` (Phase B2).
+ */
+export const FALLBACK_FLOW_STATE_EXAMPLES: readonly ExampleCase[] = [
   {
     id: 'valid-flowchart',
     title: 'Flowchart — Login Check',
@@ -55,60 +55,4 @@ export const DEFAULT_EXAMPLES: readonly ExampleCase[] = [
   CheckStock -> Cancelled if inStock == false : "out of stock"
   note right of Paid : "Payment verified via gateway"`,
   },
-  {
-    id: 'valid-class',
-    title: 'Class Diagram — E-Commerce Domain',
-    diagramType: 'class',
-    category: 'valid',
-    description: 'UML class diagram with packages, interfaces, generics, and composition.',
-    code: `classdiagram "ECommerceDomain"
-  package Core
-    interface Auditable
-      public getCreatedAt(): DateTime
-    end
-
-    abstract class BaseUser implements Auditable
-      protected id: String
-      public getCreatedAt(): DateTime
-    end
-
-    class Customer<T> extends BaseUser
-      private email: String
-      public orders: List<Order>
-      public login(password: String): Boolean
-    end
-
-    class Order
-      public total: Float
-      public status: OrderStatus
-    end
-
-    enum OrderStatus: PENDING, PAID, SHIPPED
-  end
-
-  Customer "1" contains "0..*" Order : "places"`,
-  },
-  {
-    id: 'valid-er',
-    title: 'ER Diagram — Store Schema',
-    diagramType: 'er',
-    category: 'valid',
-    description: 'Entity-Relationship schema with PK, FK, UK, and crow-foot cardinalities.',
-    code: `erdiagram "StoreSchema"
-  entity Customer "Customer Account"
-    id: int primary auto "Primary Key"
-    email: varchar(100) unique required
-    is_active: boolean default true
-  end
-
-  entity Order
-    id: int primary auto
-    customer_id: int required ref Customer.id
-    total: decimal(10, 2) required
-  end
-
-  Customer 1-N Order : "places"`,
-  },
-  SEQUENCE_VALID_EXAMPLES[0],
-  ...SEQUENCE_ERROR_EXAMPLES,
 ];

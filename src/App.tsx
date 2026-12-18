@@ -11,7 +11,7 @@ import {
 import { X } from 'lucide-react';
 import { compileDSL } from './compiler/core/compiler';
 import type { CompilationResult } from './compiler/core/ast';
-import { DEFAULT_EXAMPLES } from './components/defaultExamples';
+import { ALL_EXAMPLES, DEFAULT_EXAMPLE } from './examples';
 import {
   DiagnosticsAndSymbols,
   type BottomPanelTab,
@@ -44,7 +44,7 @@ function loadInitialExample(fallback: ExampleCase): ExampleCase {
   try {
     const savedId = window.localStorage.getItem(ACTIVE_EXAMPLE_STORAGE_KEY);
     if (savedId) {
-      const match = DEFAULT_EXAMPLES.find((e) => e.id === savedId);
+      const match = ALL_EXAMPLES.find((e) => e.id === savedId);
       if (match) {
         return match;
       }
@@ -89,8 +89,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export default function App() {
-  const defaultFallback = DEFAULT_EXAMPLES[4] ?? DEFAULT_EXAMPLES[0];
-  const initialExample = useMemo(() => loadInitialExample(defaultFallback), [defaultFallback]);
+  const initialExample = useMemo(() => loadInitialExample(DEFAULT_EXAMPLE), []);
 
   const [activeExampleId, setActiveExampleId] = useState<string>(initialExample.id);
   const [code, setCode] = useState<string>(() => loadDraft(initialExample));
@@ -117,8 +116,8 @@ export default function App() {
   const drawerReturnFocusRef = useRef<HTMLElement | null>(null);
 
   const activeExample = useMemo(
-    () => DEFAULT_EXAMPLES.find((e) => e.id === activeExampleId) ?? defaultFallback,
-    [activeExampleId, defaultFallback],
+    () => ALL_EXAMPLES.find((e) => e.id === activeExampleId) ?? DEFAULT_EXAMPLE,
+    [activeExampleId],
   );
   const isDirty = code !== activeExample.code;
 
@@ -545,7 +544,7 @@ export default function App() {
   return (
     <div className="ide-root">
       <Navbar
-        examples={DEFAULT_EXAMPLES}
+        examples={ALL_EXAMPLES}
         activeExampleId={activeExampleId}
         onSelectExample={handleSelectExample}
         result={result}

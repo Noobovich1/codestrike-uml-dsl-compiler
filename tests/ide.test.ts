@@ -25,7 +25,14 @@ import {
 import { Navbar } from '../src/components/Navbar';
 import { DiagnosticsAndSymbols } from '../src/components/DiagnosticsAndSymbols';
 import { ParseTreeViewer } from '../src/components/ParseTreeViewer';
-import { DEFAULT_EXAMPLES } from '../src/components/defaultExamples';
+import { SvgDiagramCanvas } from '../src/renderer/SvgDiagramCanvas';
+import { compileDSL } from '../src/compiler/core/compiler';
+import {
+  ALL_EXAMPLES,
+  DEFAULT_EXAMPLE,
+  ERROR_EXAMPLES,
+  VALID_EXAMPLES,
+} from '../src/examples';
 
 describe('Monaco DSL Language Registration (HMR-safe)', () => {
   it('defines diagram-dsl keywords and snippets covering all 5 UML domains', () => {
@@ -192,15 +199,15 @@ describe('IDE Components (Navbar, DiagnosticsAndSymbols, ParseTreeViewer)', () =
   };
 
   it('renders Navbar with valid presets, error demos, status badge, and SVG/PNG export buttons', () => {
-    const validCount = DEFAULT_EXAMPLES.filter((e: ExampleCase) => e.category === 'valid').length;
-    const errorCount = DEFAULT_EXAMPLES.filter((e: ExampleCase) => e.category === 'error').length;
-    expect(validCount).toBe(5);
-    expect(errorCount).toBeGreaterThanOrEqual(1);
+    const validCount = ALL_EXAMPLES.filter((e: ExampleCase) => e.category === 'valid').length;
+    const errorCount = ALL_EXAMPLES.filter((e: ExampleCase) => e.category === 'error').length;
+    expect(validCount).toBe(6);
+    expect(errorCount).toBe(9);
 
     const html = renderToStaticMarkup(
       createElement(Navbar, {
-        examples: DEFAULT_EXAMPLES,
-        activeExampleId: DEFAULT_EXAMPLES[0].id,
+        examples: ALL_EXAMPLES,
+        activeExampleId: DEFAULT_EXAMPLE.id,
         onSelectExample: () => {},
         result: sampleResult,
         onExportSvg: () => {},
@@ -211,6 +218,9 @@ describe('IDE Components (Navbar, DiagnosticsAndSymbols, ParseTreeViewer)', () =
 
     expect(html).toContain('Valid Presets');
     expect(html).toContain('Error Demos');
+    expect(html).toContain('Error Demo — Missing Interface Method (Rule 1)');
+    expect(html).toContain('Error Demo — Broken FK Target (Rule 2)');
+    expect(html).toContain('Error Demo — Inheritance Cycle (Rule 3)');
     expect(html).toContain('1 Warning');
     expect(html).toContain('Export SVG');
     expect(html).toContain('Export PNG');
@@ -255,5 +265,161 @@ describe('IDE Components (Navbar, DiagnosticsAndSymbols, ParseTreeViewer)', () =
     expect(html).toContain('TOKEN');
     expect(html).toContain('program');
     expect(html).toContain('API');
+  });
+});
+
+describe('Example Registry (src/examples/index.ts) & Live compileDSL Integration', () => {
+  it('merges all 5 domains in VALID_EXAMPLES and all 9 Class/ER + Sequence demos in ERROR_EXAMPLES with unique IDs', () => {
+    expect(ALL_EXAMPLES.length).toBe(VALID_EXAMPLES.length + ERROR_EXAMPLES.length);
+    expect(VALID_EXAMPLES.length).toBe(6);
+    expect(ERROR_EXAMPLES.length).toBe(9);
+    expect(DEFAULT_EXAMPLE.id).toBe('sequence-payment-gateway');
+
+    const ids = ALL_EXAMPLES.map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    const validDomains = new Set(VALID_EXAMPLES.map((e) => e.diagramType));
+    expect(validDomains).toEqual(new Set(['flowchart', 'state', 'class', 'er', 'sequence']));
+
+    const classErErrors = ERROR_EXAMPLES.filter(
+      (e) => e.diagramType === 'class' || e.diagramType === 'er',
+    );
+    const sequenceErrors = ERROR_EXAMPLES.filter((e) => e.diagramType === 'sequence');
+    expect(classErErrors).toHaveLength(6);
+    expect(sequenceErrors).toHaveLength(3);
+  });
+
+  it('compiles all valid Sequence, Class, and ER presets cleanly via compileDSL', () => {
+    const activeValid = VALID_EXAMPLES.filter(
+      (e) => e.diagramType === 'sequence' || e.diagramType === 'class' || e.diagramType === 'er',
+    );
+    expect(activeValid).toHaveLength(4);
+
+    for (const ex of activeValid) {
+      const res = compileDSL(ex.code);
+      expect(res.success, `${ex.id} should compile cleanly`).toBe(true);
+      expect(res.diagnostics.filter((d) => d.severity === 'error')).toHaveLength(0);
+      expect(res.parseTreeRoot).toBeDefined();
+      expect(res.diagramIR).toBeDefined();
+      expect(res.symbolTable.length).toBeGreaterThan(0);
+      expect(res.logicFacts.length).toBeGreaterThan(0);
+      if (ex.diagramType === 'sequence') {
+        expect(res.sceneGraph, `${ex.id} should produce a SceneGraph`).toBeDefined();
+      }
+    }
+  });
+
+  it('produces expected SEMANTIC diagnostics for every Class/ER and Sequence error/warning demo', () => {
+    for (const ex of ERROR_EXAMPLES) {
+      const res = compileDSL(ex.code);
+      expect(res.parseTreeRoot).toBeDefined();
+      if (ex.id === 'sequence-warning-unclosed-activation') {
+        expect(res.success).toBe(true);
+        expect(res.sceneGraph).toBeDefined();
+        expect(
+          res.diagnostics.some((d) => d.type === 'SEMANTIC' && d.severity === 'warning'),
+        ).toBe(true);
+      } else {
+        expect(res.success, `${ex.id} should fail compilation`).toBe(false);
+        expect(
+          res.diagnostics.some((d) => d.type === 'SEMANTIC' && d.severity === 'error'),
+          `${ex.id} should report a SEMANTIC error`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('renders live Sequence presets end-to-end through compileDSL into SvgDiagramCanvas', () => {
+    const payment = VALID_EXAMPLES.find((e) => e.id === 'sequence-payment-gateway')!;
+    const paymentRes = compileDSL(payment.code);
+    const paymentSvg = renderToStaticMarkup(
+      createElement(SvgDiagramCanvas, { result: paymentRes, onSelectLine: () => {} }),
+    );
+    expect(paymentSvg).toContain('<svg');
+    expect(paymentSvg).toContain('Web Client');
+    expect(paymentSvg).toContain('API Gateway');
+    expect(paymentSvg).toContain('Orders DB');
+    expect(paymentSvg).toContain('alt');
+    expect(paymentSvg).toContain('par');
+    expect(paymentSvg).toContain('Encrypted over TLS 1.3');
+
+    const retry = VALID_EXAMPLES.find((e) => e.id === 'sequence-retry-loop-opt')!;
+    const retryRes = compileDSL(retry.code);
+    const retrySvg = renderToStaticMarkup(
+      createElement(SvgDiagramCanvas, { result: retryRes, onSelectLine: () => {} }),
+    );
+    expect(retrySvg).toContain('<svg');
+    expect(retrySvg).toContain('opt');
+    expect(retrySvg).toContain('loop');
+    expect(retrySvg).toContain('validateRequest()');
+
+    const warningEx = ERROR_EXAMPLES.find((e) => e.id === 'sequence-warning-unclosed-activation')!;
+    const warningRes = compileDSL(warningEx.code);
+    const warningSvg = renderToStaticMarkup(
+      createElement(SvgDiagramCanvas, { result: warningRes, onSelectLine: () => {} }),
+    );
+    expect(warningSvg).toContain('<svg');
+    expect(warningSvg).toContain('1 Warning');
+
+    const errorEx = ERROR_EXAMPLES.find((e) => e.id === 'sequence-error-undeclared')!;
+    const errorRes = compileDSL(errorEx.code);
+    const errorHtml = renderToStaticMarkup(
+      createElement(SvgDiagramCanvas, { result: errorRes, onSelectLine: () => {} }),
+    );
+    expect(errorHtml).toContain('Compilation Failed');
+    expect(errorHtml).toContain('SEMANTIC');
+  });
+
+  it('populates IDE panels (Symbol Table, Logic Facts, Parse Tree, Diagnostics) for live Class & ER presets', () => {
+    const classEx = VALID_EXAMPLES.find((e) => e.id === 'class-ecommerce-domain')!;
+    const classRes = compileDSL(classEx.code);
+    const { scopes: classScopes } = collectUniqueSymbolValues(classRes.symbolTable);
+    expect(classScopes).toContain('Customer');
+    expect(filterSymbols(classRes.symbolTable, { query: '', kind: 'all', scope: 'Customer' }).length).toBeGreaterThan(0);
+
+    const classSymbolsHtml = renderToStaticMarkup(
+      createElement(DiagnosticsAndSymbols, {
+        result: classRes,
+        onJumpToLine: () => {},
+        activeTab: 'symbols',
+      }),
+    );
+    expect(classSymbolsHtml).toContain('Customer');
+    expect(classSymbolsHtml).toContain('BaseEntity');
+
+    const classFactsHtml = renderToStaticMarkup(
+      createElement(DiagnosticsAndSymbols, {
+        result: classRes,
+        onJumpToLine: () => {},
+        activeTab: 'facts',
+      }),
+    );
+    expect(classFactsHtml).toContain('extends(');
+
+    const erEx = VALID_EXAMPLES.find((e) => e.id === 'er-store-schema')!;
+    const erRes = compileDSL(erEx.code);
+    const { scopes: erScopes } = collectUniqueSymbolValues(erRes.symbolTable);
+    expect(erScopes).toContain('Customer');
+    expect(erScopes).toContain('Order');
+
+    const erParseHtml = renderToStaticMarkup(
+      createElement(ParseTreeViewer, {
+        root: erRes.parseTreeRoot,
+        onJumpToLine: () => {},
+      }),
+    );
+    expect(erParseHtml).toContain('program');
+
+    const rule1Ex = ERROR_EXAMPLES.find((e) => e.id === 'class-error-missing-interface-method')!;
+    const rule1Res = compileDSL(rule1Ex.code);
+    const rule1DiagHtml = renderToStaticMarkup(
+      createElement(DiagnosticsAndSymbols, {
+        result: rule1Res,
+        onJumpToLine: () => {},
+        activeTab: 'diagnostics',
+      }),
+    );
+    expect(rule1DiagHtml).toContain('SEMANTIC');
+    expect(rule1DiagHtml).toContain('Invoice');
   });
 });
