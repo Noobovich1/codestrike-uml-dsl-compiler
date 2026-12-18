@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { X } from 'lucide-react';
 import { compileDSL } from './compiler/core/compiler';
-import type { CompilationResult } from './compiler/core/ast';
+import type { CompilationResult, DiagramTheme } from './compiler/core/ast';
 import { ALL_EXAMPLES, DEFAULT_EXAMPLE } from './examples';
 import {
   DiagnosticsAndSymbols,
@@ -96,6 +96,9 @@ export default function App() {
   const [rightTab, setRightTab] = useState<RightPanelTab>('diagram');
   const [bottomTab, setBottomTab] = useState<BottomPanelTab>('diagnostics');
   const [activeStage, setActiveStage] = useState<PipelineStage | undefined>('svg');
+  const [canvasThemeOverride, setCanvasThemeOverride] = useState<DiagramTheme | undefined>(
+    undefined,
+  );
   const [inspectorMode, setInspectorMode] = useState<'auto' | 'open' | 'collapsed'>('auto');
   const [inspectorHeight, setInspectorHeight] = useState<number>(220);
   const [splitPercent, setSplitPercent] = useState<number>(48);
@@ -511,7 +514,7 @@ export default function App() {
     if (!svgRef.current || !scene || isExportingPng) {
       return;
     }
-    const palette = getThemePalette(scene.theme);
+    const palette = getThemePalette(canvasThemeOverride ?? scene.theme);
     const filename = `${exportBaseName}.png`;
     setIsExportingPng(true);
     void exportSvgToPng(svgRef.current, {
@@ -533,7 +536,14 @@ export default function App() {
       .finally(() => {
         setIsExportingPng(false);
       });
-  }, [exportBaseName, isExportingPng, result.sceneGraph]);
+  }, [canvasThemeOverride, exportBaseName, isExportingPng, result.sceneGraph]);
+
+  const handleToggleCanvasDarkMode = useCallback(() => {
+    setCanvasThemeOverride((prev) => {
+      const current = prev ?? result.sceneGraph?.theme ?? 'default';
+      return current === 'dark' ? 'default' : 'dark';
+    });
+  }, [result.sceneGraph?.theme]);
 
   const activeFileName = `${exportBaseName}.uml-dsl`;
   const rightMetaLabel =
@@ -689,6 +699,8 @@ export default function App() {
                 result={result}
                 onSelectLine={handleJumpToLine}
                 onWarningsClick={openDiagnosticsPanel}
+                themeOverride={canvasThemeOverride}
+                onToggleDarkMode={handleToggleCanvasDarkMode}
                 svgRef={svgRef}
               />
             </div>

@@ -45,38 +45,6 @@ export const SEQUENCE_VALID_EXAMPLES: readonly ExampleCase[] = [
   deactivate UI
   note over Client, API : "Encrypted over TLS 1.3"`,
   },
-  {
-    id: 'sequence-retry-loop-opt',
-    title: 'Sequence — Retry Loop & Optional Cache',
-    diagramType: 'sequence',
-    category: 'valid',
-    description:
-      'Demonstrates loop and opt fragments, self-message, nested activation bars, and side notes.',
-    code: `sequence "RetryAndCache" autonumber
-  actor User "Client App"
-  participant Service "Order Service"
-  database Cache "Redis Cache"
-
-  User -> Service : "GET /orders"
-  activate Service
-  Service -> Service : "validateRequest()"
-
-  opt "Cache Enabled"
-    Service -> Cache : "GET orders_key"
-    Cache --> Service : "cache_miss"
-  end
-
-  loop "Up to 3 retries"
-    Service -> Cache : "SET orders_key"
-    activate Cache
-    Cache --> Service : "OK"
-    deactivate Cache
-  end
-
-  Service --> User : "200 OK"
-  deactivate Service
-  note right of Service : "Idempotent retry policy"`,
-  },
 ];
 
 export const SEQUENCE_ERROR_EXAMPLES: readonly ExampleCase[] = [

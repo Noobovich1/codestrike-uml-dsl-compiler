@@ -1062,7 +1062,7 @@ function compileSequenceExample(source: string) {
 
 describe('Sequence Examples End-to-End (Task 7)', () => {
   it('exports valid presets and error/warning demo cases conforming to ExampleCase', () => {
-    expect(SEQUENCE_VALID_EXAMPLES.length).toBeGreaterThanOrEqual(2);
+    expect(SEQUENCE_VALID_EXAMPLES).toHaveLength(1);
     expect(SEQUENCE_ERROR_EXAMPLES.length).toBeGreaterThanOrEqual(3);
     expect(SEQUENCE_EXAMPLES).toHaveLength(
       SEQUENCE_VALID_EXAMPLES.length + SEQUENCE_ERROR_EXAMPLES.length,

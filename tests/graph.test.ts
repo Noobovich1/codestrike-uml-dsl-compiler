@@ -164,8 +164,17 @@ describe('3. State & Flowchart Pure Handlers + Semantic Rules 4 & 5', () => {
     expect(result.diagnostics).toHaveLength(0);
 
     const ir = result.diagramIR!;
-    expect(ir.theme).toBe('dark');
+    expect(ir.theme).toBe('default');
     expect(ir.direction).toBe('TB');
+
+    const darkRes = compileDSL(`flowchart "DarkFlow" TB theme dark
+  start S "Go"
+  stop E "Done"
+  S -> E
+`);
+    expect(darkRes.success).toBe(true);
+    expect(darkRes.diagramIR?.theme).toBe('dark');
+    expect(darkRes.sceneGraph?.theme).toBe('dark');
 
     const home = ir.nodes.find((n) => n.id === 'Home');
     expect(home?.parentId).toBe('Auth');

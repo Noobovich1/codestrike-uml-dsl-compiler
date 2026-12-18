@@ -30,6 +30,14 @@ function getEndpointOffset(from: ScenePoint, to: ScenePoint, dist: number): Scen
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const len = Math.hypot(dx, dy) || 1;
+  if (Math.abs(dx) < Math.abs(dy)) {
+    // Vertical segment: offset multiplicity label to the right of the line
+    return {
+      x: from.x + 18,
+      y: from.y + (dy / len) * dist + 4,
+    };
+  }
+  // Horizontal segment: offset multiplicity label above the line, clear of markers
   return {
     x: from.x + (dx / len) * dist,
     y: from.y + (dy / len) * dist - 10,
@@ -61,10 +69,10 @@ export function ConnectorRenderer({
   const beforeLast = connector.points[connector.points.length - 2];
 
   const fromLabelPos = connector.fromLabel
-    ? getEndpointOffset(first, second, 22)
+    ? getEndpointOffset(first, second, 26)
     : undefined;
   const toLabelPos = connector.toLabel
-    ? getEndpointOffset(last, beforeLast, 22)
+    ? getEndpointOffset(last, beforeLast, 26)
     : undefined;
 
   const handleClick = (e: MouseEvent<SVGGElement>) => {

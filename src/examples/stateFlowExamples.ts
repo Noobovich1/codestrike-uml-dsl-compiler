@@ -8,13 +8,13 @@ export const VALID_STATE_EXAMPLE: ExampleCase = {
   description:
     'Valid state machine with initial/final states, entry/exit actions, composite state with history, choice/fork/join pseudo-states, guards, and note.',
   code: `statechart "OrderLifecycle" TB
-  initial Idle "Idle / Cart"
+  initial Idle
   state Paid
     entry "chargeCard()"
     exit "logTransaction()"
   end
 
-  composite Fulfillment "Fulfillment"
+  composite Fulfillment
     history LastStep
     state Packing
     state Shipped
@@ -43,8 +43,8 @@ export const VALID_FLOWCHART_EXAMPLE: ExampleCase = {
   diagramType: 'flowchart',
   category: 'valid',
   description:
-    'Valid flowchart with dark theme, group container, database/input/subroutine/circle shapes, custom styles, and conditional branch edges.',
-  code: `flowchart "LoginCheck" TB theme dark
+    'Valid flowchart with group container, database/input/subroutine/circle shapes, custom styles, and conditional branch edges.',
+  code: `flowchart "LoginCheck" TB
   start Start "Open App"
   input Creds "Enter Email & Password"
 
