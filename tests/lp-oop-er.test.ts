@@ -1042,7 +1042,7 @@ describe('compileDSL FP Pipeline Integration (M4)', () => {
     expect(errResult.sceneGraph).toBeUndefined();
   });
 
-  it('compiles class and er examples end-to-end with sceneGraph === undefined', () => {
+  it('compiles class and er examples end-to-end with positioned sceneGraph', () => {
     for (const ex of CLASS_ER_VALID_EXAMPLES) {
       const result = compileDSL(ex.code);
       expect(result.success, ex.id).toBe(true);
@@ -1052,7 +1052,8 @@ describe('compileDSL FP Pipeline Integration (M4)', () => {
       expect(result.diagramIR?.nodes.length).toBeGreaterThan(0);
       expect(result.symbolTable.length).toBeGreaterThan(0);
       expect(result.logicFacts.length).toBeGreaterThan(0);
-      expect(result.sceneGraph).toBeUndefined();
+      expect(result.sceneGraph).toBeDefined();
+      expect(result.sceneGraph?.shapes.length).toBeGreaterThan(0);
     }
 
     for (const ex of CLASS_ER_ERROR_EXAMPLES) {
@@ -1161,7 +1162,7 @@ describe('compileDSL FP Pipeline Integration (M4)', () => {
     }
   });
 
-  it('provides safe fallback for statechart and flowchart diagrams until graph handlers land', () => {
+  it('compiles statechart and flowchart diagrams end-to-end with graph handlers and graphLayout', () => {
     const stateRes = compileDSL(
       'statechart "OrderStates" TB\n  state Idle\n  state Paid\n  Idle -> Paid : "pay"',
     );
@@ -1170,7 +1171,8 @@ describe('compileDSL FP Pipeline Integration (M4)', () => {
     expect(stateRes.diagnostics).toEqual([]);
     expect(stateRes.parseTreeRoot?.name).toBe('program');
     expect(stateRes.diagramIR?.edges).toHaveLength(1);
-    expect(stateRes.sceneGraph).toBeUndefined();
+    expect(stateRes.sceneGraph).toBeDefined();
+    expect(stateRes.sceneGraph?.shapes).toHaveLength(2);
 
     const flowRes = compileDSL(
       'flowchart "CheckoutFlow" LR\n  start Begin\n  step Validate\n  Begin -> Validate : "next"',
@@ -1180,6 +1182,7 @@ describe('compileDSL FP Pipeline Integration (M4)', () => {
     expect(flowRes.diagnostics).toEqual([]);
     expect(flowRes.parseTreeRoot?.name).toBe('program');
     expect(flowRes.diagramIR?.edges).toHaveLength(1);
-    expect(flowRes.sceneGraph).toBeUndefined();
+    expect(flowRes.sceneGraph).toBeDefined();
+    expect(flowRes.sceneGraph?.shapes).toHaveLength(2);
   });
 });

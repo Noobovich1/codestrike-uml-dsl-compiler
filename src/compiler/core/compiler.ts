@@ -13,6 +13,7 @@ import {
   type StatementContext,
 } from '../../generated/DiagramDSLParser';
 import type { SceneGraph } from '../../renderer/sceneTypes';
+import { graphLayout } from '../../renderer/layout/graphLayout';
 import { layoutSequenceDiagram } from '../../renderer/layout/sequenceLayout';
 import {
   EMPTY_HANDLER_OUTPUT,
@@ -47,10 +48,16 @@ import { fact } from '../logic/logicEngine';
 import { handleClassStatement } from '../handlers/classHandler';
 import { handleErStatement } from '../handlers/erHandler';
 import {
+  handleFlowDatabaseDecl,
+  handleFlowchartStatement,
+} from '../handlers/flowchartHandler';
+import {
   handleSequenceDatabaseDecl,
   handleSequenceStatement,
   mergeHandlerOutputs,
 } from '../handlers/sequenceHandler';
+import { handleStateStatement } from '../handlers/stateHandler';
+import { graphValidator } from '../validators/graphValidator';
 import { validateOopEr } from '../validators/oopErValidator';
 import { validateSequence } from '../validators/sequenceValidator';
 
@@ -274,17 +281,29 @@ function createNoteHandler(
           (input.position === 'left of' || input.position === 'right of') &&
           input.targets.length === 1
         ) {
+          const noteId = `note@${input.line}:${input.column}`;
           return {
             ...EMPTY_HANDLER_OUTPUT,
             nodes: [
               {
-                id: `note@${input.line}:${input.column}`,
+                id: noteId,
                 label: input.text,
                 kind: 'note',
                 metadata: {
                   position: input.position,
                   targets: input.targets,
                 },
+                sourceLine: input.line,
+                sourceColumn: input.column,
+              },
+            ],
+            edges: [
+              {
+                id: `note-link@${input.line}:${input.column}`,
+                from: noteId,
+                to: input.targets[0],
+                kind: 'note-link',
+                dashed: true,
                 sourceLine: input.line,
                 sourceColumn: input.column,
               },
@@ -382,7 +401,7 @@ function dispatchStatement(
       return handleSequenceDatabaseDecl(ctx, dbDecl);
     }
     if (ctx.diagramType === 'flowchart') {
-      return EMPTY_HANDLER_OUTPUT;
+      return handleFlowDatabaseDecl(dbDecl, ctx);
     }
     const pos = getRulePosition(dbDecl);
     return {
@@ -418,36 +437,12 @@ function dispatchStatement(
 
   const stateStmt = stmt.stateStatement();
   if (stateStmt) {
-    if (ctx.diagramType === 'state') {
-      return EMPTY_HANDLER_OUTPUT;
-    }
-    const pos = getRulePosition(stateStmt);
-    return {
-      ...EMPTY_HANDLER_OUTPUT,
-      diagnostics: checkDomain(['state'])(
-        ctx.diagramType,
-        'state statement',
-        pos.line,
-        pos.column,
-      ),
-    };
+    return handleStateStatement(stateStmt, ctx);
   }
 
   const flowStmt = stmt.flowchartStatement();
   if (flowStmt) {
-    if (ctx.diagramType === 'flowchart') {
-      return EMPTY_HANDLER_OUTPUT;
-    }
-    const pos = getRulePosition(flowStmt);
-    return {
-      ...EMPTY_HANDLER_OUTPUT,
-      diagnostics: checkDomain(['flowchart'])(
-        ctx.diagramType,
-        'flowchart statement',
-        pos.line,
-        pos.column,
-      ),
-    };
+    return handleFlowchartStatement(flowStmt, ctx);
   }
 
   return EMPTY_HANDLER_OUTPUT;
@@ -571,7 +566,7 @@ function runValidators(state: PipelineState): PipelineState {
       break;
     case 'state':
     case 'flowchart':
-      validatorDiagnostics = [];
+      validatorDiagnostics = graphValidator(validatorInput);
       break;
   }
 
@@ -601,7 +596,7 @@ function runLayoutEngine(state: PipelineState): PipelineState {
     case 'er':
     case 'state':
     case 'flowchart':
-      sceneGraph = undefined;
+      sceneGraph = graphLayout(state.diagramIR);
       break;
   }
 
