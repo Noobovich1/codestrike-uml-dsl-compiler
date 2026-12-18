@@ -1,3 +1,5 @@
+<div align="center">
+
 # CodeStrike UML-DSL Compiler
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Cloudflare%20Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://uml-dsl-compiler.phamsonggiakhanh2.workers.dev/)
@@ -7,6 +9,8 @@
 ![ANTLR4](https://img.shields.io/badge/ANTLR4-antlr4ng-D93831?style=flat-square)
 ![Vitest](https://img.shields.io/badge/Tests-131%20passing-6E9F18?style=flat-square&logo=vitest&logoColor=white)
 ![Native SVG](https://img.shields.io/badge/Renderer-Native%20SVG-FFB13B?style=flat-square&logo=svg&logoColor=black)
+
+</div>
 
 A browser-based compiler and interactive IDE for a human-friendly UML DSL supporting **5 UML diagram domains** (`flowchart`, `statechart`, `classdiagram`, `erdiagram`, `sequence`).
 
