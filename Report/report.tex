@@ -23,6 +23,9 @@
 \usepackage[hidelinks]{hyperref}
 \urlstyle{tt}
 \emergencystretch=1.5em
+\widowpenalty=10000
+\clubpenalty=10000
+\brokenpenalty=10000
 
 % Compact academic section spacing
 \titlespacing*{\section}{0pt}{10pt plus 2pt minus 2pt}{4pt plus 1pt}
@@ -90,7 +93,7 @@
 
 \section{Project Identification, Team Members, and Contributions}
 
-\textbf{Project Name:} CodeStrike UML-DSL Compiler (CsUML), a browser-based UML DSL compiler and IDE. The source code lives in \texttt{codestrike-uml-dsl-compiler}, and the live app runs on Cloudflare Workers. Three feature branches split the codebase while sharing immutable TypeScript types in \nolinkurl{src/compiler/core/ast.ts} and \nolinkurl{src/renderer/sceneTypes.ts} (Table~\ref{tab:members}).
+\textbf{Project Name:} CodeStrike UML-DSL Compiler (CsUML), a browser-based UML DSL compiler and IDE. The source code lives in \texttt{codestrike-uml-dsl-compiler}, and the live app runs on Cloudflare Workers. We split the codebase across three feature branches that share immutable TypeScript types in \nolinkurl{src/compiler/core/ast.ts} and \nolinkurl{src/renderer/sceneTypes.ts} (Table~\ref{tab:members}).
 
 \begin{table}[H]
   \centering
@@ -128,7 +131,7 @@ Each member owned disjoint compiler, layout, and test files so we could merge wi
     Built the Prolog-style inference engine (unification, SLD backtracking, cycle-safe fixpoint tabling), FP combinators, persistent scope-tree symbol table, separate lexical and syntax error listeners, the \texttt{compileDSL} pipeline, Class/ER handlers, Semantic Rules 1--3, and \texttt{tests/lp-oop-er.test.ts} (28 tests). \\
     \addlinespace[3pt]
     Member 3 &
-    \texttt{ast.ts}, \texttt{sceneTypes.ts}, \texttt{ParseTreeBuilder.ts}, \texttt{sequenceHandler.ts}, \texttt{sequenceValidator.ts}, \texttt{sequenceLayout.ts}, \texttt{SvgDiagramCanvas.tsx}, \texttt{shapes/*}, \texttt{svgExport.ts}, \texttt{src/components/*}, \texttt{src/examples/index.ts} &
+    \texttt{ast.ts}, \texttt{sceneTypes.ts}, \texttt{ParseTreeBuilder.ts}, \texttt{sequenceHandler.ts}, \texttt{sequenceValidator.ts}, \texttt{sequenceLayout.ts}, \texttt{SvgDiagramCanvas.tsx}, \texttt{shapes/*}, \texttt{svgExport.ts}, \texttt{viewport.ts}, \texttt{src/App.tsx}, \texttt{src/components/*}, \texttt{sequenceExamples.ts}, \texttt{src/examples/\{index,types\}.ts} &
     Defined shared immutable IR and SceneGraph types; built the recursive parse tree builder, Sequence handler, branch-aware Rule 6, timeline layout, overlap fixes across \texttt{graphLayout.ts} and \texttt{sequenceLayout.ts}, native React \texttt{<svg>} renderer (5 themes, zoom/pan, click-to-code, SVG/2x PNG export), Monaco IDE, and 4 test suites: \texttt{tests/sequence.test.ts} (27), \texttt{layout-overlaps.test.ts} (27), \texttt{renderer.test.ts} (15), and \texttt{ide.test.ts} (15). \\
     \bottomrule
   \end{tabularx}
@@ -136,7 +139,7 @@ Each member owned disjoint compiler, layout, and test files so we could merge wi
 
 \section{Problem Statement and System Description}
 
-Mermaid and PlantUML are convenient for keeping UML diagrams in Git, but they run into real limits when you treat a diagram language as a compiler target. Their syntax packs in punctuation and leans on ad-hoc line parsing, so error messages rarely distinguish bad tokens from grammar mistakes. Semantic validation is mostly missing too. If a concrete class skips an inherited interface method or forms an inheritance loop, Mermaid still draws it without complaint. Broken ER foreign keys and mismatched \texttt{activate}/\texttt{deactivate} calls across sequence branches slip past the same way. In the browser, Mermaid also renders through a third-party layout black box and HTML \texttt{<foreignObject>} tags, which breaks clean PNG canvas export and gets in the way of clicking a diagram node to jump to its source line.
+Mermaid and PlantUML are convenient for keeping UML diagrams in Git, but they fall short when you treat a diagram language as a compiler target. Their syntax relies on heavy punctuation and ad-hoc line parsing, so error messages rarely distinguish bad tokens from grammar mistakes. Semantic validation is mostly missing too. If a concrete class skips an inherited interface method or forms an inheritance loop, Mermaid still draws it without complaint. Broken ER foreign keys and mismatched \texttt{activate}/\texttt{deactivate} calls across sequence branches slip past the same way. In the browser, Mermaid also renders through a third-party layout black box and HTML \texttt{<foreignObject>} tags, which breaks clean PNG canvas export and gets in the way of clicking a diagram node to jump to its source line.
 
 CsUML is our client-side compiler and IDE written in TypeScript and React with no external diagramming libraries. The DSL drops semicolons and curly braces and closes every nested block with \texttt{end}, so whitespace indentation never matters. One grammar covers five UML domains:
 \emph{Flowchart} (\texttt{flowchart}: \texttt{start}, \texttt{stop}, \texttt{step}, \texttt{decide}, \texttt{input}, \texttt{database}, \texttt{subroutine}, \texttt{circle}, \texttt{group}, \texttt{-[branch]->}, and inline \texttt{style}),
@@ -145,7 +148,7 @@ CsUML is our client-side compiler and IDE written in TypeScript and React with n
 \emph{ER Diagram} (\texttt{erdiagram}: \texttt{entity}, typed attributes with \texttt{primary}, \texttt{ref}, \texttt{unique}, \texttt{required}, \texttt{auto}, and \texttt{default} constraints, plus cardinalities \texttt{1-1}, \texttt{1-N}, \texttt{1-0..N}, \texttt{N-M}), and
 \emph{Sequence Diagram} (\texttt{sequence}: roles \texttt{actor}, \texttt{participant}, \texttt{boundary}, \texttt{control}, and \texttt{database}, \texttt{autonumber}, synchronous \texttt{->} and return \texttt{-->} messages, \texttt{activate} and \texttt{deactivate}, combined fragments \texttt{alt}/\texttt{else}, \texttt{par}/\texttt{and}, \texttt{loop}, \texttt{opt}, and \texttt{note}).
 
-Whenever the editor text changes, \texttt{compileDSL} runs a five-stage pipeline and returns a \texttt{CompilationResult} containing diagnostics tagged as \texttt{LEXICAL}, \texttt{SYNTAX}, or \texttt{SEMANTIC}, a persistent \texttt{SymbolTable}, ground \texttt{LogicFact} tuples, an immutable \texttt{ParseTreeNode} tree, a typed \texttt{DiagramIR}, and a positioned \texttt{SceneGraph}. On a lexical or syntax error, the pipeline skips semantic validation and layout but still hands back the parse tree so the user can inspect what failed. Warnings such as unreachable states or unclosed activations do not stop rendering because \texttt{success = diagnostics.every(d => d.severity !== 'error')}. The IDE pairs Monaco Editor with a native React \texttt{<svg>} canvas that supports 5 themes, zoom and pan via SVG CTM math, clicking shapes to jump to source lines, standalone SVG and 2$\times$ PNG export, and inspector tabs for Diagnostics, Symbols, Logic Facts, Parse Tree, and Diagram IR JSON.
+Whenever the editor text changes, \texttt{compileDSL} runs a five-stage pipeline and returns a \texttt{CompilationResult} containing diagnostics tagged as \texttt{LEXICAL}, \texttt{SYNTAX}, or \texttt{SEMANTIC}, collected \texttt{SymbolEntry[]} entries (checked for duplicates via a persistent \texttt{SymbolTable}), ground \texttt{LogicFact} tuples, an immutable \texttt{ParseTreeNode} tree, a typed \texttt{DiagramIR}, and a positioned \texttt{SceneGraph}. On a lexical or syntax error, the pipeline skips semantic validation and layout but still hands back the parse tree so the user can inspect what failed. Warnings such as unreachable states or unclosed activations do not stop rendering because \texttt{success = diagnostics.every(d => d.severity !== 'error')}. The IDE uses Monaco Editor alongside a native React \texttt{<svg>} canvas that supports 5 themes, zoom and pan via SVG CTM math, clicking shapes to jump to source lines, standalone SVG and 2$\times$ PNG export, and inspector tabs for Diagnostics, Symbols, Logic Facts, Parse Tree, and Diagram IR JSON.
 
 \section{Compiler Framework and Pipeline Architecture}
 
@@ -210,7 +213,7 @@ The pipeline in \texttt{src/compiler/core/compiler.ts} passes immutable \texttt{
     % Row 3 arrow
     \draw[arr] (lay.east) -- (svg.west);
   \end{tikzpicture}
-  \caption{End-to-end decoupled compiler pipeline in CsUML (\texttt{src/compiler/core/compiler.ts}). Blocking lexical/syntax errors short-circuit via \texttt{whenNoSyntaxErrors}; non-blocking semantic warnings permit layout and SVG rendering.}
+  \caption{The CsUML compiler pipeline (\texttt{src/compiler/core/compiler.ts}). Blocking lexical and syntax errors stop early via \texttt{whenNoSyntaxErrors}; semantic warnings still allow layout and SVG rendering.}
   \label{fig:pipeline}
 \end{figure}
 
@@ -221,7 +224,7 @@ In Stage~3, \texttt{SymbolTable.fromEntries} builds a persistent \texttt{ScopeNo
 \clearpage
 \section{Techniques, Algorithms, and Data Structures per Component}
 
-Every stage executes locally in the browser with no backend server and no third-party diagramming library (Table~\ref{tab:techniques}).
+Every stage runs locally in the browser with no backend server and no third-party diagramming library (Table~\ref{tab:techniques}).
 
 \begin{table}[H]
   \centering
@@ -250,7 +253,7 @@ Every stage executes locally in the browser with no backend server and no third-
     \addlinespace[2.5pt]
     Graph \& Sequence Layout &
     \texttt{graphLayout.ts}, \texttt{sequenceLayout.ts}, \texttt{sceneTypes.ts} &
-    \texttt{graphLayout}: deterministic text/compartment sizing, 3-color DFS back-edge cycle breaking, Kahn's longest-path DAG rank assignment, orientation transform (\texttt{TB}/\texttt{BT}/\texttt{LR}/\texttt{RL}), recursive group bounding-box expansion, and Liang--Barsky segment-box intersection checks with orthogonal detour lanes and label collision resolution. \texttt{sequenceLayout}: single-pass FP \texttt{reduce} tracking column centers, stacked activation bars, self-message loops, and nested fragment frames. \\
+    \texttt{graphLayout}: deterministic text/compartment sizing, 3-color DFS back-edge cycle breaking, Kahn's longest-path DAG rank assignment, orientation transform (\texttt{TB}/\texttt{BT}/\texttt{LR}/\texttt{RL}), recursive group bounding-box expansion, and Liang--Barsky segment-box intersection checks with orthogonal detour lanes and label collision resolution. \texttt{sequenceLayout}: single-pass timeline FP \texttt{reduce} tracking column centers, stacked activation bars, self-message loops, and nested fragment frames, followed by activation-edge connector snapping and x-shift normalization. \\
     \addlinespace[2.5pt]
     Native SVG Renderer \& IDE &
     React 19, Monaco Editor, \texttt{SvgDiagramCanvas.tsx}, \texttt{shapes/*}, \texttt{svgExport.ts} &
@@ -261,7 +264,7 @@ Every stage executes locally in the browser with no backend server and no third-
 
 \subsection{Semantic Validation Rules (Rules 1--6)}
 
-Each validator takes a \texttt{ValidatorInput} (\texttt{DiagramIR}, \texttt{SymbolEntry[]}, and \texttt{LogicFact[]}) and returns deduplicated, line-sorted \texttt{CompilerDiagnostic[]} items (Table~\ref{tab:rules}).
+Each validator takes a \texttt{ValidatorInput} (\texttt{DiagramIR}, \texttt{SymbolEntry[]}, and \texttt{LogicFact[]}) and emits \texttt{CompilerDiagnostic[]} items, which Stage~4 deduplicates and sorts by \texttt{(line, column)} (Table~\ref{tab:rules}).
 
 \begin{table}[H]
   \centering
@@ -275,7 +278,7 @@ Each validator takes a \texttt{ValidatorInput} (\texttt{DiagramIR}, \texttt{Symb
     Rule 1 & \texttt{class} & LP & \texttt{error} & Checks every \texttt{concreteClass} satisfies all normalized method signatures (\texttt{name(paramTypes):returnType}) required by directly or transitively inherited/implemented interfaces (\texttt{abstractClass} exempted). \\
     Rule 2 & \texttt{er} & LP & \texttt{error} & Verifies every \texttt{fkRef(Src, Attr, Tgt, TgtAttr)} resolves to a declared entity, attribute, and \texttt{primaryKey} or \texttt{uniqueKey} target (supporting forward references), plus declared relation endpoints. \\
     Rule 3 & \texttt{class} & LP & \texttt{error} & Queries cycle-safe \texttt{ancestor(?X, ?X)} to report self and multi-step inheritance cycles; validates \texttt{extends}/\texttt{implements} kind compatibility and declared relation targets. \\
-    Rule 4 & \texttt{flowchart} & FP & \texttt{error} & Checks via \texttt{all}/\texttt{any}/\texttt{filter} that every \texttt{branchCond(Cond)} from \texttt{-[branch]->} references a declared \texttt{decide} node. \\
+    Rule 4 & \texttt{flowchart} & FP & \texttt{error} & Checks via \texttt{all}/\texttt{any}/\texttt{filter} that every \texttt{branchCond(From, Branch, Line, Col)} from \texttt{-[branch]->} references a declared \texttt{decide} node. \\
     Rule 5 & \texttt{state}, \texttt{flowchart} & LP + FP & \texttt{warning} & Evaluates right-recursive \texttt{path}/\texttt{reachable} rules (with \texttt{contains} propagation across composite states) from \texttt{initial} nodes, or \texttt{connected} on leaf nodes when no \texttt{initial} exists. \\
     Rule 6 & \texttt{sequence} & FP & \texttt{error}/\texttt{warn} & Tracks per-participant activation depths by forking immutable depth maps across \texttt{alt}/\texttt{else}/\texttt{opt}/\texttt{loop}/\texttt{par} branches; errors on \texttt{deactivate} at depth 0 or undeclared participants, warns on unclosed activations. \\
     \bottomrule
@@ -284,11 +287,11 @@ Each validator takes a \texttt{ValidatorInput} (\texttt{DiagramIR}, \texttt{Symb
 
 \section{Application of Principles of Programming Languages (PPL)}
 
-Three design constraints shaped the compiler: five diagram domains share one parser, three teammates needed to test stages in isolation, and graph checks had to stop on cycles.
+The compiler applies three core PPL ideas: one modular ANTLR4 grammar shared by five diagram domains, pure functional stages that teammates can test independently, and tabled logic rules that terminate on cyclic graphs.
 
 \subsection{Lexical Analysis and Modular CFG Grammar Design}
 
-Putting five UML domains in one language caused keyword and rule collisions right away. Both Flowcharts and Sequence diagrams allow \texttt{database}, \texttt{->} and \texttt{-->} mean transitions in graphs and messages in sequences, and \texttt{note over A, B} is only legal in Sequence diagrams. To keep the grammar manageable, \texttt{DiagramDSL.g4} imports seven smaller ANTLR4 files (\texttt{CommonLexer}, \texttt{ExpressionRules}, \texttt{StateRules}, \texttt{FlowchartRules}, \texttt{ClassRules}, \texttt{ErRules}, and \texttt{SequenceRules}), and domain checks happen inside the handlers instead of duplicating syntax rules. Early in the project, \texttt{antlr4ng} threw \texttt{error(126)} on inline string tokens whenever a sub-module used \texttt{parser grammar}, so every sub-module declares \texttt{grammar <Name>;}. Closing all nested blocks (\texttt{group}, \texttt{composite}, \texttt{package}, \texttt{class}, \texttt{entity}, \texttt{alt}, \texttt{par}, \texttt{loop}, \texttt{opt}) with \texttt{end} keeps the lexer context-free without indentation tracking. In \texttt{SequenceRules.g4}, \texttt{elseBranch} and \texttt{andBranch} have separate rules because sharing a single branch rule caused ANTLR context fields to overwrite earlier branches in multi-branch fragments. Guard expressions in \texttt{ExpressionRules.g4} rely on ANTLR4's ordered left-recursive alternatives from highest to lowest precedence (Listing~\ref{lst:grammar}), so we did not have to factor six precedence levels by hand.
+Putting five UML domains in one language caused keyword and rule collisions right away. Both Flowcharts and Sequence diagrams allow \texttt{database}, \texttt{->} and \texttt{-->} mean transitions in graphs and messages in sequences, and \texttt{note over A, B} is only legal in Sequence diagrams. To keep the grammar manageable, \texttt{DiagramDSL.g4} imports seven smaller ANTLR4 files (\texttt{CommonLexer}, \texttt{ExpressionRules}, \texttt{StateRules}, \texttt{FlowchartRules}, \texttt{ClassRules}, \texttt{ErRules}, and \texttt{SequenceRules}), and domain checks happen inside the handlers instead of duplicating syntax rules. Early in the project, \texttt{antlr4ng} threw \texttt{error(126)} on inline string tokens whenever a parser sub-module used \texttt{parser grammar}, so all parser sub-modules declare \texttt{grammar <Name>;} (while \texttt{CommonLexer.g4} uses \texttt{lexer grammar}). Closing nested blocks (\texttt{group}, \texttt{state}, \texttt{composite}, \texttt{package}, \texttt{class}, \texttt{interface}, \texttt{entity}, \texttt{alt}, \texttt{par}, \texttt{loop}, \texttt{opt}) with \texttt{end} keeps the lexer context-free without indentation tracking. In \texttt{SequenceRules.g4}, \texttt{elseBranch} and \texttt{andBranch} have separate rules because sharing a single branch rule caused ANTLR context fields to overwrite earlier branches in multi-branch fragments. Guard expressions in \texttt{ExpressionRules.g4} rely on ANTLR4's ordered left-recursive alternatives from highest to lowest precedence (Listing~\ref{lst:grammar}), avoiding manual precedence factoring.
 
 \begin{lstlisting}[caption={Precedence-ordered left-recursive guard expressions (\texttt{src/grammar/ExpressionRules.g4}).},label={lst:grammar}]
 expr
@@ -308,7 +311,7 @@ expr
 
 Every AST, IR, diagnostic, symbol, logic fact, and scene-graph field in \texttt{src/compiler/} and \texttt{src/renderer/\allowbreak layout/} is \texttt{readonly}. Handlers, validators, and layout functions are pure and share no mutable state, which let each teammate run Vitest against their own stage without mocking globals.
 
-The combinators in \texttt{src/compiler/fp/\allowbreak combinators.ts} (\texttt{pipe}, \texttt{compose}, \texttt{curry}, \texttt{map}, \texttt{filter}, \texttt{reduce}, \texttt{any}, \texttt{all}, \texttt{uniqueBy}, \texttt{whenNoSyntaxErrors}, and \texttt{checkDomain}) wire the compiler together. Listing~\ref{lst:fp} shows \texttt{compileDSL}: \texttt{pipe} threads an immutable \texttt{PipelineState} through five stages, and \texttt{whenNoSyntaxErrors} skips handlers, validators, and layout when the lexer or parser finds an error while keeping \texttt{parseTreeRoot} available for the IDE. Currying \texttt{checkDomain(allowed)\allowbreak(actual, construct, line, col)} gives every handler the same domain check for shared syntax (\texttt{database}, \texttt{->}, \texttt{note}). Rule~6 in \texttt{sequenceValidator.ts} walks \texttt{IRSequenceItem} trees with \texttt{reduce}. When it hits an \texttt{alt}/\texttt{else}, \texttt{opt}, \texttt{loop}, or \texttt{par} block, each branch starts from an immutable snapshot of the incoming \texttt{DepthMap} so sibling branches cannot double-count activations; \texttt{mergeBranchStates} then merges the branch depths once the block closes.
+The combinators in \texttt{src/compiler/fp/\allowbreak combinators.ts} (\texttt{pipe}, \texttt{compose}, \texttt{curry}, \texttt{map}, \texttt{filter}, \texttt{reduce}, \texttt{any}, \texttt{all}, \texttt{uniqueBy}, \texttt{whenNoSyntaxErrors}, and \texttt{checkDomain}) wire the compiler together. Listing~\ref{lst:fp} shows \texttt{compileDSL}: \texttt{pipe} passes an immutable \texttt{PipelineState} through five stages, and \texttt{whenNoSyntaxErrors} skips handlers, validators, and layout when the lexer or parser finds an error while keeping \texttt{parseTreeRoot} available for the IDE. Currying \texttt{checkDomain(allowed)\allowbreak(actual, construct, line, col)} gives every handler the same domain check for shared syntax (\texttt{database}, \texttt{->}, \texttt{note}). Rule~6 in \texttt{sequenceValidator.ts} walks \texttt{IRSequenceItem} trees with \texttt{reduce}. When it hits an \texttt{alt}/\texttt{else}, \texttt{opt}, \texttt{loop}, or \texttt{par} block, each branch starts from an immutable snapshot of the incoming \texttt{DepthMap} so sibling branches cannot double-count activations; \texttt{mergeBranchStates} then merges the branch depths once the block closes.
 
 \begin{lstlisting}[caption={Pure FP pipeline with error short-circuiting (\texttt{src/compiler/core/compiler.ts}).},label={lst:fp}]
 const finalState = pipe(
@@ -333,9 +336,9 @@ return {
 
 \subsection{Logic Programming: Horn Clauses, Unification, and Cycle-Safe Tabling}
 
-Rules 1, 3, and 5 walk multi-hop graphs: class-to-interface inheritance chains, inheritance cycles, and state reachability inside \texttt{composite} blocks. A zero-dependency Prolog-style engine in \texttt{src/compiler/logic/\allowbreak logicEngine.ts} handles all three. Handlers emit ground \texttt{LogicFact} tuples like \texttt{extends(Customer, BaseUser)}, \texttt{implements(BaseUser, Auditable)}, and \texttt{fkRef(Order, customer\_id, Customer, id)}; validators load them with \texttt{HornRule} clauses into a \texttt{KnowledgeBase} indexed by predicate and arity.
+Rules 1, 3, and 5 walk multi-hop graphs: class-to-interface inheritance chains, inheritance cycles, and state reachability inside \texttt{composite} blocks. Our Prolog-style engine in \texttt{src/compiler/logic/\allowbreak logicEngine.ts} handles all three without external dependencies. Handlers emit ground \texttt{LogicFact} tuples like \texttt{extends(Customer, BaseUser)}, \texttt{implements(BaseUser, Auditable)}, and \texttt{fkRef(Order, customer\_id, Customer, id)}; validators load them with \texttt{HornRule} clauses into a \texttt{KnowledgeBase} indexed by predicate and arity.
 
-Plain SLD backtracking loops forever on cyclic diagrams like \texttt{class A extends B} with \texttt{class B extends A}, or a state cycle \texttt{Idle -> Paid -> Idle}. In \texttt{query()}, each derivation step renames rule variables fresh and hashes the current goal into an alpha-equivalent key (\texttt{canonicalAtomKey}). If that key is already in the active branch's \texttt{visitedGoals} set, the call stops recursing and returns whatever answers are already in the table. An outer fixpoint loop (\texttt{do \{ ... \} while (tableChanged)}) repeats until a full pass produces no new tabled answers. Listing~\ref{lst:lp} shows the right-recursive rules and \texttt{ancestor(?X, ?X)} cycle query in \texttt{oopErValidator.ts} alongside the tabling check in \texttt{logicEngine.ts}.
+Plain SLD backtracking loops forever on cyclic diagrams like \texttt{class A extends B} with \texttt{class B extends A}, or a state cycle \texttt{Idle -> Paid -> Idle}. In \texttt{query()}, each derivation step renames rule variables and hashes the current goal into an alpha-equivalent key (\texttt{canonicalAtomKey}). If that key is already in the active branch's \texttt{visitedGoals} set, the call stops recursing and returns whatever answers are already in the table. An outer fixpoint loop (\texttt{do \{ ... \} while (tableChanged)}) repeats until a full pass produces no new tabled answers. Listing~\ref{lst:lp} shows the right-recursive rules and \texttt{ancestor(?X, ?X)} cycle query in \texttt{oopErValidator.ts} alongside the tabling check in \texttt{logicEngine.ts}.
 
 \begin{lstlisting}[caption={Declarative inheritance cycle rules (\texttt{oopErValidator.ts}) and cycle-safe tabling (\texttt{logicEngine.ts}).},label={lst:lp}]
 // src/compiler/validators/oopErValidator.ts (Rule 3)
@@ -359,7 +362,7 @@ do {
 
 \subsection{Verification Summary}
 
-All 6 Vitest suites (131 tests) pass under \texttt{npm test}: \nolinkurl{graph.test.ts} (19), \nolinkurl{lp-oop-er.test.ts} (28), \nolinkurl{sequence.test.ts} (27), \nolinkurl{layout-overlaps.test.ts} (27), \nolinkurl{renderer.test.ts} (15), and \nolinkurl{ide.test.ts} (15). The LP suite tests \texttt{query()} termination on self-loops and multi-hop cycles, transitive interface contracts (Rule~1), and forward-referenced ER foreign keys (Rule~2). The graph and sequence suites check Flowchart branch validation (Rule~4), state reachability inside \texttt{composite} blocks (Rule~5), and branch-forked activation depths across \texttt{alt}/\texttt{else}/\texttt{opt}/\texttt{loop}/\texttt{par} fragments (Rule~6). On the rendering side, \nolinkurl{layout-overlaps.test.ts} checks bounding-box separation between shapes, containers, and edge labels, while \nolinkurl{renderer.test.ts} and \nolinkurl{ide.test.ts} verify the five theme palettes, standalone SVG markup, and all bundled presets and error demos in \texttt{src/examples/}.
+All 6 Vitest suites (131 tests) pass under \texttt{npm test}: \nolinkurl{graph.test.ts} (19), \nolinkurl{lp-oop-er.test.ts} (28), \nolinkurl{sequence.test.ts} (27), \nolinkurl{layout-overlaps.test.ts} (27), \nolinkurl{renderer.test.ts} (15), and \nolinkurl{ide.test.ts} (15). The LP suite tests \texttt{query()} termination on self-loops and multi-hop cycles, transitive interface contracts (Rule~1), and forward-referenced ER foreign keys (Rule~2). The graph and sequence suites check Flowchart branch validation (Rule~4), state reachability inside \texttt{composite} blocks (Rule~5), and branch-forked activation depths across \texttt{alt}/\texttt{else}/\texttt{opt}/\texttt{loop}/\texttt{par} fragments (Rule~6). \nolinkurl{layout-overlaps.test.ts} checks bounding-box separation between shapes, containers, and edge labels, while \nolinkurl{renderer.test.ts} and \nolinkurl{ide.test.ts} verify the five theme palettes, standalone SVG markup, and all bundled presets and error demos in \texttt{src/examples/}.
 
 \subsection{Implementation Tradeoffs and Scope}
 
