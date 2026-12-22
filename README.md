@@ -18,8 +18,6 @@ A browser-based compiler and interactive IDE for a human-friendly UML DSL suppor
 
 Built with a full, decoupled compiler pipeline — **ANTLR4** modular grammar, **Functional Programming (FP)** & cycle-safe **Logic Programming (LP)** semantic analysis, **custom layout engines**, and a **native React SVG renderer** with **zero external diagramming libraries** (no Mermaid, no `<foreignObject>`).
 
-**Project Flow:** `DSL Source` → `ANTLR4 Lexer/Parser` → `ParseTree (AST)` → `Pure Handlers (DiagramIR + Symbols + LogicFacts)` → `FP/LP Semantic Validators` → `Custom Layout Engine (SceneGraph)` → `Native React SVG`
-
 ---
 
 ## Key Features
