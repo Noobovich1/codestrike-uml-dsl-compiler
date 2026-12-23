@@ -45,8 +45,12 @@ andBranch
     : 'and' label=STRING? sequenceInnerStatement*
     ;
 
+sequenceMessage
+    : from=ID arrow=('->' | '-->') to=ID (':' label=STRING)?
+    ;
+
 sequenceInnerStatement
-    : commonTransition
+    : sequenceMessage
     | activationStmt
     | noteStatement
     | loopBlock

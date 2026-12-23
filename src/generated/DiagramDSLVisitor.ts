@@ -72,6 +72,7 @@ import { AltBlockContext } from "./DiagramDSLParser.js";
 import { ElseBranchContext } from "./DiagramDSLParser.js";
 import { ParBlockContext } from "./DiagramDSLParser.js";
 import { AndBranchContext } from "./DiagramDSLParser.js";
+import { SequenceMessageContext } from "./DiagramDSLParser.js";
 import { SequenceInnerStatementContext } from "./DiagramDSLParser.js";
 
 
@@ -508,6 +509,12 @@ export class DiagramDSLVisitor<Result> extends AbstractParseTreeVisitor<Result> 
      * @return the visitor result
      */
     visitAndBranch?: (ctx: AndBranchContext) => Result;
+    /**
+     * Visit a parse tree produced by `DiagramDSLParser.sequenceMessage`.
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    visitSequenceMessage?: (ctx: SequenceMessageContext) => Result;
     /**
      * Visit a parse tree produced by `DiagramDSLParser.sequenceInnerStatement`.
      * @param ctx the parse tree

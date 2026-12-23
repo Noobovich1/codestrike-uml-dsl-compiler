@@ -2,7 +2,6 @@ import type { ParserRuleContext, Token } from 'antlr4ng';
 import type {
   ActivationStmtContext,
   AltBlockContext,
-  CommonTransitionContext,
   DatabaseDeclContext,
   LoopBlockContext,
   NoteStatementContext,
@@ -10,6 +9,7 @@ import type {
   ParBlockContext,
   ParticipantDeclContext,
   SequenceInnerStatementContext,
+  SequenceMessageContext,
   SequenceStatementContext,
 } from '../../generated/DiagramDSLParser';
 import {
@@ -196,26 +196,22 @@ function handleActivationStmt(
   };
 }
 
-function handleCommonTransitionInSequence(
+function handleSequenceMessage(
   ctx: HandlerContext,
-  trans: CommonTransitionContext,
+  msg: SequenceMessageContext,
 ): HandlerOutput {
-  const { line, column } = getRulePosition(trans);
-  const ids = trans.ID();
-  const from = trans._from_?.text ?? ids[0]?.getText() ?? '';
-  const to = trans._to?.text ?? ids[1]?.getText() ?? '';
-  const arrow = trans._arrow?.text ?? '->';
-  const label = cleanString(trans._label?.text);
-  const guard = trans._guard ? trans._guard.getText() : undefined;
-  const action = trans._action ? cleanString(trans._action.text) : undefined;
+  const { line, column } = getRulePosition(msg);
+  const ids = msg.ID();
+  const from = msg._from_?.text ?? ids[0]?.getText() ?? '';
+  const to = msg._to?.text ?? ids[1]?.getText() ?? '';
+  const arrow = msg._arrow?.text ?? '->';
+  const label = cleanString(msg._label?.text);
 
   const input: TransitionInput = {
     from,
     to,
     dashed: arrow === '-->',
     label: label || undefined,
-    guard,
-    action,
     line,
     column,
   };
@@ -383,9 +379,9 @@ export function handleSequenceInnerStatement(
   ctx: HandlerContext,
   inner: SequenceInnerStatementContext,
 ): HandlerOutput {
-  const trans = inner.commonTransition();
-  if (trans) {
-    return handleCommonTransitionInSequence(ctx, trans);
+  const msg = inner.sequenceMessage();
+  if (msg) {
+    return handleSequenceMessage(ctx, msg);
   }
 
   const activation = inner.activationStmt();

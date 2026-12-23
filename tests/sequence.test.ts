@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CharStream, CommonTokenStream } from 'antlr4ng';
+import { compileDSL } from '../src/compiler/core/compiler';
 import { DiagramDSLLexer } from '../src/generated/DiagramDSLLexer';
 import { DiagramDSLParser } from '../src/generated/DiagramDSLParser';
 import { buildParseTree } from '../src/compiler/core/ParseTreeBuilder';
@@ -1141,5 +1142,49 @@ describe('Sequence Examples End-to-End (Task 7)', () => {
       ),
     ).toBe(true);
     expect((unclosedRes.scene.lifelines ?? []).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('rejects if-guard inside par instead of silently swallowing an and-branch (grammar ambiguity regression)', () => {
+    const ambiguousCode = [
+      'sequence "ParGuardAmbiguity"',
+      '  participant A',
+      '  participant B',
+      '  par "Branch 1"',
+      '    A -> B if ready',
+      '  and "Branch 2"',
+      '    B -> A : "ok"',
+      '  end',
+    ].join('\n');
+
+    const res = compileDSL(ambiguousCode);
+    expect(res.success).toBe(false);
+    expect(
+      res.diagnostics.some((d) => d.type === 'SYNTAX' && d.severity === 'error'),
+    ).toBe(true);
+  });
+
+  it('parses valid par/and branches cleanly for both labeled and unlabeled sequence messages', () => {
+    const validCode = [
+      'sequence "ParValidMessages"',
+      '  participant A',
+      '  participant B',
+      '  par "Branch 1"',
+      '    A -> B',
+      '  and "Branch 2"',
+      '    B --> A : "ok"',
+      '  end',
+    ].join('\n');
+
+    const res = compileDSL(validCode);
+    expect(res.success).toBe(true);
+    expect(res.diagnostics).toHaveLength(0);
+    const par = res.diagramIR?.sequenceItems?.[0];
+    expect(par?.kind).toBe('fragment');
+    if (par?.kind === 'fragment') {
+      expect(par.operator).toBe('par');
+      expect(par.branches).toHaveLength(2);
+      expect(par.branches[0].label).toBe('Branch 1');
+      expect(par.branches[1].label).toBe('Branch 2');
+    }
   });
 });
