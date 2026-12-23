@@ -136,8 +136,6 @@ export function SvgDiagramCanvas({
     const svgPt = clientToSvgPoint(e.currentTarget, e.clientX, e.clientY);
     panOriginRef.current = svgPt;
     dragDistanceRef.current = 0;
-    setIsPanning(true);
-    e.currentTarget.setPointerCapture?.(e.pointerId);
   }, []);
 
   const handlePointerMove = useCallback((e: PointerEvent<SVGSVGElement>) => {
@@ -149,6 +147,12 @@ export function SvgDiagramCanvas({
     const dx = current.x - origin.x;
     const dy = current.y - origin.y;
     dragDistanceRef.current += Math.hypot(dx, dy);
+    if (dragDistanceRef.current > PAN_DRAG_THRESHOLD_PX) {
+      if (!e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      }
+      setIsPanning(true);
+    }
     panOriginRef.current = current;
     setViewport((prev) => panViewport(prev, dx, dy));
   }, []);
@@ -184,7 +188,9 @@ export function SvgDiagramCanvas({
   const handlePointerUp = useCallback((e: PointerEvent<SVGSVGElement>) => {
     panOriginRef.current = null;
     setIsPanning(false);
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture?.(e.pointerId);
+    }
   }, []);
 
   // Guard shape click-to-code so releasing a pan drag does not jump focus (F14)
