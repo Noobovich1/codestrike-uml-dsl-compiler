@@ -118,7 +118,7 @@ export function Navbar({
           <span className="ide-brand-mark" aria-hidden="true">
             <Code2 size={14} strokeWidth={2.2} />
           </span>
-          <span>CodeStrike UML-DSL</span>
+          <span>CsUML</span>
         </div>
 
         <span className="ide-divider-v" aria-hidden="true" />

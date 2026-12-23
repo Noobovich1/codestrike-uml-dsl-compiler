@@ -96,6 +96,7 @@ export function EditorPanel({
           {isDirty && <span className="ide-dirty-pill">Modified</span>}
           {!isDirty && presetDescription && (
             <span
+              className="ide-editor-desc"
               style={{
                 color: 'var(--shell-subtle)',
                 overflow: 'hidden',

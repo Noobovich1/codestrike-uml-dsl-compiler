@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import App from '../src/App';
 import type {
   CompilationResult,
   CompilerDiagnostic,
@@ -216,6 +219,8 @@ describe('IDE Components (Navbar, DiagnosticsAndSymbols, ParseTreeViewer)', () =
       }),
     );
 
+    expect(html).toContain('CsUML');
+    expect(html).not.toContain('CodeStrike UML-DSL');
     expect(html).toContain('Valid Presets');
     expect(html).toContain('Error Demos');
     expect(html).toContain('Error Demo — Missing Interface Method (Rule 1)');
@@ -457,5 +462,31 @@ describe('Example Registry (src/examples/index.ts) & Live compileDSL Integration
     );
     expect(rule1DiagHtml).toContain('SEMANTIC');
     expect(rule1DiagHtml).toContain('Invoice');
+  });
+
+  it('uses CsUML web title and app brand favicon instead of default Vite logo', () => {
+    const rootDir = resolve(__dirname, '..');
+    const html = readFileSync(resolve(rootDir, 'index.html'), 'utf-8');
+    const favicon = readFileSync(resolve(rootDir, 'public/favicon.svg'), 'utf-8');
+
+    expect(html).toContain('<title>CsUML</title>');
+    expect(html).toContain('href="/favicon.svg"');
+    expect(favicon).toContain('#e04f16');
+    expect(favicon).not.toContain('#863bff');
+  });
+
+  it('renders mobile workspace pane switcher and touch-panning SVG canvas', () => {
+    const appHtml = renderToStaticMarkup(createElement(App));
+    expect(appHtml).toContain('aria-label="Workspace view"');
+    expect(appHtml).toContain('data-mobile-pane="code"');
+    expect(appHtml).toContain('Code');
+    expect(appHtml).toContain('Diagram');
+
+    const payment = VALID_EXAMPLES.find((e) => e.id === 'sequence-payment-gateway')!;
+    const paymentRes = compileDSL(payment.code);
+    const svgHtml = renderToStaticMarkup(
+      createElement(SvgDiagramCanvas, { result: paymentRes, onSelectLine: () => {} }),
+    );
+    expect(svgHtml).toContain('touch-action:none');
   });
 });
