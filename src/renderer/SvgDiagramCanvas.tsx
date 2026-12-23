@@ -441,6 +441,7 @@ export function SvgDiagramCanvas({
         style={{
           display: 'block',
           cursor: isPanning ? 'grabbing' : 'grab',
+          touchAction: 'none',
         }}
       >
         <SvgMarkerDefs idPrefix={markerPrefix} theme={theme} />

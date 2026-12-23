@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react';
-import { X } from 'lucide-react';
+import { Code2, Eye, X } from 'lucide-react';
 import { compileDSL } from './compiler/core/compiler';
 import type { CompilationResult, DiagramTheme } from './compiler/core/ast';
 import { ALL_EXAMPLES, DEFAULT_EXAMPLE } from './examples';
@@ -25,6 +25,7 @@ import { SvgDiagramCanvas } from './renderer/SvgDiagramCanvas';
 import { downloadSvg, exportSvgToPng } from './renderer/svgExport';
 
 type RightPanelTab = 'diagram' | 'parsetree' | 'ir';
+type MobilePane = 'code' | 'preview';
 
 interface ToastState {
   readonly tone: 'ok' | 'err';
@@ -95,6 +96,7 @@ export default function App() {
   const [code, setCode] = useState<string>(() => loadDraft(initialExample));
   const [rightTab, setRightTab] = useState<RightPanelTab>('diagram');
   const [bottomTab, setBottomTab] = useState<BottomPanelTab>('diagnostics');
+  const [mobilePane, setMobilePane] = useState<MobilePane>('code');
   const [activeStage, setActiveStage] = useState<PipelineStage | undefined>('svg');
   const [canvasThemeOverride, setCanvasThemeOverride] = useState<DiagramTheme | undefined>(
     undefined,
@@ -245,6 +247,7 @@ export default function App() {
   }, [activeExample.code, activeExample.id, code]);
 
   const handleJumpToLine = useCallback((line: number, column?: number) => {
+    setMobilePane('code');
     setJumpTarget((prev) => ({
       line,
       column,
@@ -253,6 +256,7 @@ export default function App() {
   }, []);
 
   const openDiagnosticsPanel = useCallback(() => {
+    setMobilePane('code');
     setBottomTab('diagnostics');
     setInspectorMode('open');
     setActiveStage('lex');
@@ -263,26 +267,32 @@ export default function App() {
     setActiveStage(stage);
     switch (stage) {
       case 'lex':
+        setMobilePane('code');
         setBottomTab('diagnostics');
         setInspectorMode('open');
         break;
       case 'parse':
+        setMobilePane('preview');
         setRightTab('parsetree');
         break;
       case 'ir':
+        setMobilePane('preview');
         setRightTab('ir');
         break;
       case 'lp':
+        setMobilePane('code');
         setBottomTab('facts');
         setInspectorMode('open');
         break;
       case 'svg':
+        setMobilePane('preview');
         setRightTab('diagram');
         break;
     }
   }, []);
 
   const handleRightTabSelect = useCallback((tab: RightPanelTab) => {
+    setMobilePane('preview');
     setRightTab(tab);
     setActiveStage(tab === 'parsetree' ? 'parse' : tab === 'ir' ? 'ir' : 'svg');
   }, []);
@@ -550,6 +560,8 @@ export default function App() {
     result.diagramType === 'sequence'
       ? 'sequence'
       : `${result.diagramType} · ${result.diagramIR?.direction ?? 'TB'}`;
+  const errorCount = result.diagnostics.filter((d) => d.severity === 'error').length;
+  const warningCount = result.diagnostics.filter((d) => d.severity === 'warning').length;
 
   return (
     <div className="ide-root">
@@ -567,7 +579,43 @@ export default function App() {
         onOpenReference={openReferenceDrawer}
       />
 
-      <main className="ide-workspace" ref={workspaceRef}>
+      {/* Mobile Pane Switcher (visible <= 768px) */}
+      <div className="ide-mobile-switcher" role="tablist" aria-label="Workspace view">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === 'code'}
+          className="ide-mobile-tab"
+          data-active={mobilePane === 'code' ? 'true' : 'false'}
+          onClick={() => setMobilePane('code')}
+        >
+          <Code2 size={14} aria-hidden="true" />
+          <span>Code</span>
+          {errorCount > 0 && (
+            <span className="ide-mobile-badge" data-tone="err">
+              {errorCount}
+            </span>
+          )}
+          {errorCount === 0 && warningCount > 0 && (
+            <span className="ide-mobile-badge" data-tone="warn">
+              {warningCount}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === 'preview'}
+          className="ide-mobile-tab"
+          data-active={mobilePane === 'preview' ? 'true' : 'false'}
+          onClick={() => setMobilePane('preview')}
+        >
+          <Eye size={14} aria-hidden="true" />
+          <span>Diagram</span>
+        </button>
+      </div>
+
+      <main className="ide-workspace" ref={workspaceRef} data-mobile-pane={mobilePane}>
         {/* Left Pane: Monaco Editor + Resizable/Collapsible Compiler Inspector */}
         <div
           className="ide-left-pane"
