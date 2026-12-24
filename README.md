@@ -3,13 +3,13 @@
 # CodeStrike UML-DSL Compiler
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Cloudflare%20Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://uml-dsl-compiler.phamsonggiakhanh2.workers.dev/)
+[![GitHub](https://img.shields.io/badge/GitHub-181717?logo=github&logoColor=white)](https://github.com/Noobovich1/codestrike-uml-dsl-compiler/)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)
 ![ANTLR4](https://img.shields.io/badge/ANTLR4-antlr4ng-D93831?style=flat-square)
 ![Vitest](https://img.shields.io/badge/Tests-131%20passing-6E9F18?style=flat-square&logo=vitest&logoColor=white)
 ![Native SVG](https://img.shields.io/badge/Renderer-Native%20SVG-FFB13B?style=flat-square&logo=svg&logoColor=black)
-![Github](https://github.com/Noobovich1/codestrike-uml-dsl-compiler/)
 
 </div>
 
