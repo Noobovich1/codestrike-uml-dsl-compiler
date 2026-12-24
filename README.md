@@ -9,6 +9,7 @@
 ![ANTLR4](https://img.shields.io/badge/ANTLR4-antlr4ng-D93831?style=flat-square)
 ![Vitest](https://img.shields.io/badge/Tests-131%20passing-6E9F18?style=flat-square&logo=vitest&logoColor=white)
 ![Native SVG](https://img.shields.io/badge/Renderer-Native%20SVG-FFB13B?style=flat-square&logo=svg&logoColor=black)
+![Github](https://github.com/Noobovich1/codestrike-uml-dsl-compiler/)
 
 </div>
 
